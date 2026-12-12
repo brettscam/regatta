@@ -192,11 +192,24 @@ export class Guide implements Feature {
     document.body.appendChild(this.label);
   }
 
+  /** Turn the guide on, for a feature that has just given it something to point at. */
+  show(): void {
+    this.wanted = true;
+  }
+
+  /** The boat being followed when no race is on (`company.ts`): the guide then points at her instead of at a mark. */
+  private chase(): Mark | null {
+    if (this.racing()) return null;
+    return this.ctx.feature<Feature & { target(): Mark | null }>('company')?.target() ?? null;
+  }
+
   key(code: string): boolean {
     if (code !== 'KeyG') return false;
     const on = !this.on();
     this.wanted = on;
-    this.ctx.say(on ? 'Course guide on: a ring round each mark, and a line on the water to the next one. Sail into the ring to take the mark. G turns it off' : 'Course guide off', on ? 6 : 4);
+    const chase = this.chase();
+    if (chase) this.ctx.say(on ? `Guide on: a beacon over ${chase.name} and a line on the water to her. G turns it off` : 'Guide off. You are still following her: Shift+G changes that', 5);
+    else this.ctx.say(on ? 'Course guide on: a ring round each mark, and a line on the water to the next one. Sail into the ring to take the mark. G turns it off' : 'Course guide off', on ? 6 : 4);
     return true;
   }
 
@@ -205,7 +218,8 @@ export class Guide implements Feature {
   }
 
   private on(): boolean {
-    return this.wanted ?? this.racing();
+    // On by itself in a race, and while following a boat.
+    return this.wanted ?? (this.racing() || this.chase() !== null);
   }
 
   /** The marks still ahead, next first. */
@@ -273,14 +287,16 @@ export class Guide implements Feature {
       this.flash.scale.setScalar(1 + k * 0.35);
       (this.flash.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k * k);
     }
-    const marks = this.on() ? this.ahead() : [];
+    // Following a boat, she is the one thing pointed at: no buoy is laid on her and the route's marks wait.
+    const chase = this.on() ? this.chase() : null;
+    const marks = chase ? [chase] : this.on() ? this.ahead() : [];
     const { stage, sim, drone } = this.ctx;
     // Rings only where a ring is the rule: on the marks of a race. A plain route on the chart has none.
     const ringed = !!race?.call;
     for (let i = 0; i < MAX_MARKS; i++) {
       const b = this.buoys[i];
       const m = marks[i];
-      b.visible = !!m;
+      b.visible = !!m && !chase;
       this.rings[i].visible = !!m && ringed;
       if (!m) continue;
       const z = -m.y;
@@ -307,7 +323,8 @@ export class Guide implements Feature {
     this.bright.band.color.setHex(inside ? GREEN : AMBER);
     this.bright.wall.color.setHex(inside ? GREEN : AMBER);
     // In a race the line stops at the ring, which is what she has to reach.
-    const stop = ringed ? RING : 0;
+    // Following a boat it stops short of her stern.
+    const stop = ringed ? RING : chase ? 30 : 0;
     if (d > 40 + stop) {
       // Start the line a little ahead of the bow, so it does not lie across the cockpit.
       const k = Math.min(0.5, 18 / d);
@@ -318,7 +335,9 @@ export class Guide implements Feature {
     if (after) this.lay(this.lines[1], next.x, -next.y, after.x, -after.y, 4);
 
     // Her name and how far, beside the column of light. Before the gun: the start, and early or late.
-    this.pos.set(next.x, 9, -next.y).project(drone.camera);
+    // A boat followed has her own name over her: the guide's label sits higher, and gives way close to.
+    if (chase && d < 250) return;
+    this.pos.set(next.x, chase ? 30 : 9, -next.y).project(drone.camera);
     if (this.pos.z < 1 && Math.abs(this.pos.x) < 1.05 && Math.abs(this.pos.y) < 1.05) {
       const range = shortRange(Math.max(0, d - stop));
       const last = ringed && race!.started && race!.leg === race!.call!.marks.length - 1;

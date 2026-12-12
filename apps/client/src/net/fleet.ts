@@ -9,7 +9,9 @@ import { mySailStyleCode, readSailStyle } from '../boat/sailStyle';
 import { readDamage } from '../aboard/contactRules';
 import { readTender, type TenderReport } from '../aboard/tenders'; // tender
 import { readDive } from '../aboard/diveRules'; // dive
-import { room as askRoom, user as askUser, type Room, type RoomPeer, type UserApi } from './platform';
+import { HUMAN } from '../company/human';
+import { distanceText } from '../company/sighting';
+import { roll as askRoll, room as askRoom, user as askUser, type Roll, type Room, type RoomPeer, type UserApi } from './platform';
 
 /**
  * Shared water. Everyone who has the page open at the same time sees everyone else's boat.
@@ -179,7 +181,9 @@ class Remote implements RemoteBoat {
     this.view = new BoatView(spec, { topsides: HEX.test(who.colour) ? who.colour : undefined, name: who.name || undefined });
     this.boatName = who.name;
     scene.add(this.view.root);
-    this.label.className = 'boat-label';
+    // A real person's boat is marked as one: the star and the colour that mean a player everywhere (`company/human.ts`).
+    this.label.className = 'boat-label human-label';
+    this.label.style.setProperty('--human', HUMAN.colour);
     document.body.appendChild(this.label);
   }
 
@@ -290,10 +294,15 @@ class Remote implements RemoteBoat {
     const shown = this.pos.z < 1 && Math.abs(this.pos.x) < 1.1 && Math.abs(this.pos.y) < 1.1;
     this.label.style.display = shown ? 'block' : 'none';
     if (shown) {
-      // The person's name where the platform gives one, and the boat's.
+      // The star, then the person's name where there is one, and the boat's. Close to, the name alone, small, so the
+      // marker does not sit across the boat; a long way off, how far she is instead of her speed.
+      const range = camera.position.distanceTo(this.pos.set(this.x, 0, z));
       const who = [this.name, this.boatName].filter(Boolean).join(' · ') || 'Another boat';
-      const text = `${who} · ${(this.sog / 0.514444).toFixed(1)} kt`;
+      const text = range < 90 ? `${HUMAN.icon} ${this.name || this.boatName || 'Another boat'}`
+        : `${HUMAN.icon} ${who} · ${range > 900 ? distanceText(range) : `${(this.sog / 0.514444).toFixed(1)} kt`}`;
       if (this.label.textContent !== text) this.label.textContent = text;
+      this.label.classList.toggle('near', range < 90);
+      this.pos.set(this.x, 19, z).project(camera);
       this.label.style.transform = `translate(-50%, -100%) translate(${Math.round(((this.pos.x + 1) / 2) * width)}px, ${Math.round(((1 - this.pos.y) / 2) * height)}px)`;
     }
   }
@@ -308,6 +317,8 @@ export class Fleet {
   /** The other boats here now. */
   readonly boats: RemoteBoat[] = [];
   private room: Room | null = null;
+  /** The roll call of who is out on every water, for the join screens of people yet to cast off. */
+  private roll: Roll | null = null;
   private user: UserApi | null = null;
   private myId: string | null = null;
   private readonly remotes = new Map<string, Remote>();
@@ -352,6 +363,7 @@ export class Fleet {
       if (!room) return;
       this.room = room;
       room.onPeers((change) => this.hear(change.peers), () => { this.room = null; this.clear(); });
+      this.roll = await askRoll().catch(() => null);
       this.user = await askUser();
       this.myId = (await this.user?.id()) ?? null;
     } catch {
@@ -442,7 +454,10 @@ export class Fleet {
         wire.msg = this.hailed.text;
         wire.mt = this.hailed.at;
       }
-      this.room.presence({ ...this.extra(), ...(wire as unknown as Record<string, unknown>) }).catch(() => {});
+      const report = { ...this.extra(), ...(wire as unknown as Record<string, unknown>) };
+      this.room.presence(report).catch(() => {});
+      // The roll call takes a few of the same fields, and passes them on seldom.
+      this.roll?.report({ cs: report.cs, x: Math.round(wire.x), y: Math.round(wire.y), c: wire.c, s: wire.s, t: Math.round(wire.t), sk: wire.sk, nm: wire.nm, hd: report.hd, rj: report.rj });
     }
 
     let ahead = 0;

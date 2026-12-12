@@ -1,3 +1,4 @@
+import { HUMAN } from '../company/human';
 import type * as THREE from 'three';
 import { KT, type Sim } from '@slack-tide/sim';
 import { trackFix } from '@slack-tide/nav';
@@ -549,7 +550,9 @@ export class Race {
     const table = this.standings();
     const place = table.findIndex((s) => s.me) + 1;
     const racing = table.filter((r) => !r.retired).length;
-    const pos = racing > 1 ? ` · ${ORDINAL[place - 1] ?? place} of ${racing}` : '';
+    // Where the other people in it stand, behind the players' star: club boats are not named here.
+    const people = table.map((r, i) => ({ r, i })).filter(({ r }) => !r.me && !r.pace && !r.retired).slice(0, 2).map(({ r, i }) => `${r.name} ${ORDINAL[i] ?? i + 1}`).join(', ');
+    const pos = (racing > 1 ? ` · ${ORDINAL[place - 1] ?? place} of ${racing}` : '') + (people ? ` · ${HUMAN.icon} ${people}` : '');
     if (this.finish !== null) return `Finished in ${clockText(this.finish)}${pos}`;
     const what = this.leg === 0 ? 'start ring at' : this.leg === call.marks.length - 1 ? 'finish at' : 'next';
     return `Racing ${clockText(this.elapsed)}${pos} · ${what} ${this.nextMark?.name ?? ''} ${shortRange(Math.max(0, this.toGo - RING))}${this.note ? ` · ${this.note}` : ''}`;

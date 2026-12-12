@@ -6,6 +6,7 @@
  *
  * Everything on a card that came from another page (names, colours, avatars) is checked or escaped here.
  */
+import { HUMAN } from '../company/human';
 import { JACKETS, myAvatar, myAvatarCode, readAvatar, type Avatar } from '../boat/avatar';
 import { ORDINAL, clockText, type Standing } from '../race/race';
 import { RING } from '../race/startline';
@@ -85,16 +86,20 @@ export function stateText(s: Standing, index: number, started: boolean, marks: n
   return { text: `${place(index)}${gap} · ${s.leg === 0 ? 'not started' : `mark ${s.leg} of ${marks - 1}`}`, kind: 'racing' };
 }
 
+/** The players' star before another person's name. Nothing before a club boat's, or the player's own. */
+const human = (s: Standing): string => (s.pace || s.me ? '' : `<b class="human" style="color:${HUMAN.colour}" title="${HUMAN.word}">${HUMAN.icon}</b> `);
+
 /** One boat's card. */
 export function entryCard(s: Standing, index: number, started: boolean, marks: number): string {
   const state = stateText(s, index, started, marks);
-  const tag = s.me ? 'You' : s.pace ? 'Club boat' : 'Player';
+  // Another person carries the players' star, as her boat does on the water and on the chart.
+  const tag = s.me ? 'You' : s.pace ? 'Club boat' : `${HUMAN.icon} ${HUMAN.word}`;
   const about = s.pace ? `${s.level ?? ''}${s.character ? `. ${s.character}` : ''}` : '';
   // The slot for crew: the names of whoever is aboard with the skipper, when crews arrive.
   const crew = s.crew.length ? `<span class="crew">Crew: ${esc(s.crew.join(', '))}</span>` : '';
   return `<li class="entry ${s.me ? 'me' : s.pace ? 'club' : 'person'} ${state.kind}"${about ? ` title="${esc(about)}"` : ''}>
     <span class="pics">${boatPicture(s.colour, s.sail)}${badge(s)}</span>
-    <span class="names"><b>${esc(s.boat || 'A boat')}</b><span>${esc(s.name)}${s.sail ? ` · sail ${esc(s.sail)}` : ''}</span>
+    <span class="names"><b>${esc(s.boat || 'A boat')}</b><span>${human(s)}${esc(s.name)}${s.sail ? ` · sail ${esc(s.sail)}` : ''}</span>
       <span class="kind ${s.pace ? 'club' : 'person'}">${tag}${s.pace && s.level ? ` · ${esc(s.level)}` : ''}</span>${crew}</span>
     <span class="state">${esc(state.text)}</span>
     ${s.pace && s.character ? `<span class="char">${esc(s.character)}</span>` : ''}
@@ -112,7 +117,7 @@ export function resultsTable(table: Standing[], marks: number): string {
     const out = s.damage >= 100 && s.finish === null ? 'Holed' : s.retired ? 'Retired' : null;
     const time = s.finish !== null ? clockText(s.finish) : out ?? 'Still racing';
     const gap = s.finish !== null ? (s.gapS ? `+${clockText(s.gapS)}` : '') : out ? '' : `mark ${s.leg} of ${marks - 1}, ${nm(s.remaining)} to go`;
-    return `<tr class="${s.me ? 'me' : ''}"><td>${s.finish !== null ? i + 1 : ''}</td><td>${esc(s.boat || 'A boat')}</td><td>${esc(s.name)}${s.pace ? ' <i>club</i>' : ''}</td><td>${time}</td><td>${gap}</td></tr>`;
+    return `<tr class="${s.me ? 'me' : ''}"><td>${s.finish !== null ? i + 1 : ''}</td><td>${esc(s.boat || 'A boat')}</td><td>${human(s)}${esc(s.name)}${s.pace ? ' <i>club</i>' : ''}</td><td>${time}</td><td>${gap}</td></tr>`;
   }).join('');
   return `<table class="results"><thead><tr><th></th><th>Boat</th><th>Skipper</th><th>Time</th><th>Behind</th></tr></thead><tbody>${rows}</tbody></table>`;
 }

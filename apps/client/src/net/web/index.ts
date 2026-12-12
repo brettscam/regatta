@@ -1,7 +1,8 @@
-import type { Account, Db, Room, UserApi, Voice } from '../platform';
+import type { Account, Db, Roll, Room, UserApi, Voice } from '../platform';
 import { makeClient } from './client';
 import { WebDb } from './db';
 import { makeIdentity } from './identity';
+import { WebRoll } from './roll';
 import { WebRoom } from './room';
 import { VoiceMesh } from './voice';
 
@@ -11,6 +12,8 @@ import { VoiceMesh } from './voice';
  */
 export interface Backend {
   room(area: string): Room;
+  /** Who is out on every water: one small channel for the whole site. */
+  roll(): Roll;
   /** The voice radio of one sailing area. It does nothing until it is opened. */
   voice(area: string): Voice;
   db: Db;
@@ -52,5 +55,9 @@ function make(): Backend {
     return (radio ??= { area, mesh: new VoiceMesh(client, area, room(area).me) }).mesh;
   };
 
-  return { room, voice, db: new WebDb(client), user: identity.user, account: identity.account, ready: identity.ready };
+  // The roll call is made when first asked for and kept: it is the same one before and after casting off.
+  let rollCall: WebRoll | null = null;
+  const roll = (): WebRoll => (rollCall ??= new WebRoll(client));
+
+  return { room, roll, voice, db: new WebDb(client), user: identity.user, account: identity.account, ready: identity.ready };
 }

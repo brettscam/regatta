@@ -12,6 +12,9 @@ import { mySailStyle, onMySailStyle } from './boat/sailStyle';
 import { openHome } from './ui/home';
 import { JoinFlow, WEATHER, type Choice, type WaterView } from './ui/join';
 import { COURSES, DEFAULT_COURSE, hasCourse, loadCourse } from './world/loadCourse';
+import { busiest, listNames } from './company/sighting';
+import { startBeside } from './company/startBeside';
+import { Lookout } from './net/lookout';
 
 // Regatta. The world is a real past day on real water, replayed: NOAA's models of the wind, tidal stream and tide.
 // San Francisco Bay unless another water is chosen: ?course=san-juans opens on the San Juan Islands.
@@ -119,6 +122,12 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'Escape' && board.isOpen) board.toggle(false);
 });
 
+// Who is out, on every water, until the sail starts: the home screen and the way in read it.
+const WATER_IDS = COURSES.map((c) => c.id);
+const lookout = new Lookout(WATER_IDS);
+/** True when a link or a race fixed for tonight has already said where to sail: nobody is steered to another water or start. */
+const placeFixed = (): boolean => hasCourse(params.get('course')) || params.has('race') || raceSoon() !== null;
+
 let session: Session | null = null;
 /** Stops the current sail from following the Profile tab's sail choices. */
 let stopSails: (() => void) | undefined;
@@ -129,7 +138,7 @@ function castOff(choice: Choice, resume?: SimState, clock?: number): void {
   chosen = choice;
   try {
     // Next time, the lesson is not offered by default: they have been aboard before.
-    localStorage.setItem(SAVED, JSON.stringify({ ...choice, tutorial: false }));
+    localStorage.setItem(SAVED, JSON.stringify({ ...choice, fleet: undefined, tutorial: false }));
   } catch { /* private window: nothing to remember */ }
   setClock(choice);
   // Carrying on after a republish: the clock goes back to where it was, a night at anchor included.
@@ -141,16 +150,25 @@ function castOff(choice: Choice, resume?: SimState, clock?: number): void {
     lobby = null;
   }
   const spot = data.starts.find((s) => s.id === choice.spot) ?? data.starts[0];
+  // Beside the other players out, if she asked for that and there is clear water by them: see `company/startBeside.ts`.
+  // It sets the clock to theirs first. A boat carrying on after a republish, or placed by hand for a test, stays where she is.
+  const beside = choice.fleet && !resume && !params.has('x')
+    ? startBeside({ sightings: lookout.sightings(data.about.id), world, water: data.about.id, spec: BOATS[choice.boat], races: data.races, traffic: () => { stage.traffic.update(0, 0, []); return stage.traffic.vessels; } })
+    : null;
+  lookout.rest();
   document.body.classList.remove('lobby');
   // The bar-hop card lists the places of the water she is on.
   board.places = data.places;
   session = new Session(stage, {
     spec: BOATS[choice.boat],
     livery: { topsides: choice.colour, name: choice.name, homePort: BOATS[choice.boat].homePort, avatar: myAvatar(), sails: mySailStyle() },
-    x: num('x', spot.x),
-    y: num('y', spot.y),
-    headingDeg: params.has('hdg') ? num('hdg', 0) : undefined,
-    route: spot.route,
+    x: beside?.x ?? num('x', spot.x),
+    y: beside?.y ?? num('y', spot.y),
+    headingDeg: beside?.headingDeg ?? (params.has('hdg') ? num('hdg', 0) : undefined),
+    speedKt: beside?.speedKt,
+    beside: !!beside,
+    // Beside the fleet there is no route to start on: the line on the water leads to the nearest boat instead.
+    route: beside ? [] : spot.route,
     // The lesson is a sailing lesson: there is none for a boat with no sails.
     tutorial: choice.tutorial && !resume && !BOATS[choice.boat].power,
     skipper: choice.skipper,
@@ -169,6 +187,11 @@ function castOff(choice: Choice, resume?: SimState, clock?: number): void {
     session?.setSailStyle(style);
   });
   board.context = () => ({ ...session!.report(), spot: choice.spot, startTime: choice.time });
+  if (choice.fleet && !resume) {
+    session.hud.raiseAlarm(beside
+      ? `You have joined ${listNames(beside.names, 3) || 'the fleet'}, ${Math.round(beside.range / 10) * 10} m off. The line on the water leads to the nearest boat`
+      : `No clear water beside the boats that are out, so you are starting from ${spot.name}. Shift+G leads you to them`, 9);
+  }
   const handles = session.debug();
   Object.assign(handles, { stage });
   Object.assign(window, { regatta: handles, slackTide: handles });
@@ -204,7 +227,7 @@ function begin(): void {
   document.body.classList.add('lobby');
   lobby = new Lobby(stage, data.starts, BOATS);
   // The front page first. A link to a race goes straight to the way in, as it always has.
-  if (params.has('race')) return wayIn();
+  if (params.has('race')) return void wayIn();
   const last = savedChoice();
   openHome({
     choice: raceNight(settle(last)),
@@ -216,22 +239,32 @@ function begin(): void {
       setClock(choice);
       lobby?.show(choice, -1);
     },
-    onSail: wayIn,
+    onSail: () => void wayIn(),
     onCastOff: (choice) => castOff(choice),
+    lookout,
+    fixed: placeFixed(),
+    onJoinFleet: (water) => {
+      // Her own boat and name, on the water where the others are, beside them.
+      void useCourse(water).catch(() => {}).then(() => castOff({ ...settle({ ...last, spot: undefined, time: undefined }), fleet: data.about.id === water }));
+    },
     onBoard: (tab) => board.toggle(true, tab),
     // A second way to play is added here: { id, title, say, open }. See `HomeMode` in ui/home.ts.
     modes: [],
   });
 }
 
-/** The way in: where, lesson, boat. */
-function wayIn(): void {
+/** The way in: where, lesson, boat. It opens on the water with the most players out, unless a link or tonight's race has chosen one. */
+async function wayIn(): Promise<void> {
+  const busy = placeFixed() ? null : busiest(lookout.sightings(), WATER_IDS);
+  if (busy && busy !== data.about.id) await useCourse(busy).catch(() => {});
   new JoinFlow({
     ...waterView(),
     waters: COURSES,
     lineup: LINEUP,
     boats: BOATS,
     initial: raceNight(settle(savedChoice())),
+    lookout,
+    fleetFirst: raceSoon() === null,
     onWater: async (id) => {
       await useCourse(id);
       return waterView();

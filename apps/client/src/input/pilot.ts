@@ -17,7 +17,23 @@ export interface PilotHooks {
   alarm(text: string): void;
   /** The race she is racing now, after the gun and before her finish, or null. Full pilot is rationed in a race. */
   racing?(): string | null;
+  /**
+   * A boat being followed (`aboard/company.ts`): the point to steer for, a little astern of her, with her name, course
+   * and speed. While there is one, route mode steers for it instead of the next mark on the chart.
+   */
+  follow?(): FollowTarget | null;
 }
+
+export interface FollowTarget { name: string; x: number; y: number; cog: number; sog: number }
+
+/** The followed point has to move this far before the pilot is given it again: each time resets its steering. */
+const FOLLOW_SLACK = 40;
+/** Inside this of the point astern of a moving boat, the pilot stops chasing the point and holds her course instead. */
+const ON_STATION = 60;
+/** And goes back to steering for the point when it has drifted this far off. */
+const OFF_STATION = 200;
+/** Up with a stopped boat inside this: the pilot stops there. */
+const ARRIVED = 90;
 
 /** Seconds of full pilot, steering and trimming, a boat may use in one race from the gun. Steering alone is unlimited. */
 export const FULL_PILOT_IN_RACE = 180;
@@ -42,6 +58,8 @@ export class Pilot {
   private raceId: string | null = null;
   private used = 0;
   private lastT = 0;
+  /** True while following a boat and close enough astern of her to hold her course, not steer for a point. */
+  private station = false;
 
   constructor(private readonly sim: Sim, private readonly passage: Passage, private readonly hooks: PilotHooks) {
     // With no sails there is no wind angle to hold. She is steered for her next mark, or on a heading when she has none.
@@ -94,8 +112,12 @@ export class Pilot {
     return this.sailless ? POWER_ORDER : ORDER;
   }
 
-  private nextMark() {
-    return this.passage.marks[this.passage.nextIndex] ?? null;
+  private following(): FollowTarget | null {
+    return this.hooks.follow?.() ?? null;
+  }
+
+  private nextMark(): { name: string; x: number; y: number } | null {
+    return this.following() ?? this.passage.marks[this.passage.nextIndex] ?? null;
   }
 
   /** At anchor or made fast there is nothing to steer. Says so, and returns true, rather than pretend to engage. */
@@ -137,6 +159,7 @@ export class Pilot {
 
   private engage(mode: PilotMode, speak: boolean, level: PilotLevel = this.level ?? 'partial'): void {
     const sim = this.sim;
+    this.station = false;
     if (this.sailless && mode === 'wind') mode = 'heading';
     const full = level === 'full' && this.fullAllowed(false);
     if (mode === 'route') {
@@ -149,7 +172,7 @@ export class Pilot {
         this.wasEngaged = true;
         return;
       }
-      sim.setRoute(next, this.passage.legOrigin);
+      sim.setRoute(next, this.following() ? undefined : this.passage.legOrigin);
     } else {
       sim.setHelm(mode);
     }
@@ -188,15 +211,36 @@ export class Pilot {
       // A hand on the wheel takes the boat back, sheets and all.
       if (this.wasEngaged) this.sim.setCrewTrim(false);
       this.wasEngaged = false;
+      this.station = false;
       return;
     }
     this.wasEngaged = true;
+    const follow = this.following();
+    if (this.station) {
+      // Close astern of the boat she follows: hold that boat's course until the gap opens, or the helm is taken for something else.
+      const d = follow ? Math.hypot(follow.x - s.x, follow.y - s.y) : Infinity;
+      if (!follow || s.helmMode !== 'heading') this.station = false;
+      else if (d > OFF_STATION || follow.sog < 0.5 || !this.canLie(follow.cog)) {
+        this.station = false;
+        this.sim.setRoute(follow);
+      } else if (Math.abs(Math.atan2(Math.sin(follow.cog - s.helmTarget), Math.cos(follow.cog - s.helmTarget))) > 0.09) this.sim.setHelm('heading', follow.cog);
+      if (this.station) return;
+    }
     if (!s.maneuver) this.mode = s.helmMode as PilotMode;
     if (s.routeTurns !== this.turns) {
       this.turns = s.routeTurns;
       this.hooks.say(Math.abs(this.sim.out.twa) < Math.PI / 2 ? 'Pilot: tacking for the mark' : 'Pilot: gybing for the mark');
     }
-    if (s.helmMode === 'route' && !s.maneuver) {
+    if (s.helmMode === 'route' && !s.maneuver && follow) {
+      const d = Math.hypot(follow.x - s.x, follow.y - s.y);
+      if (follow.sog < 0.5 && d < ARRIVED) {
+        this.sim.setHelm('heading');
+        this.hooks.alarm(`Up with ${follow.name}. Pilot holding ${deg3(s.heading)}°`);
+      } else if (follow.sog >= 0.5 && d < ON_STATION && this.canLie(follow.cog)) {
+        this.station = true;
+        this.sim.setHelm('heading', follow.cog);
+      } else if (Math.hypot(follow.x - s.routeX, follow.y - s.routeY) > FOLLOW_SLACK) this.sim.setRoute(follow);
+    } else if (s.helmMode === 'route' && !s.maneuver) {
       const next = this.nextMark();
       if (!next) {
         this.sim.setHelm('heading');
@@ -207,10 +251,17 @@ export class Pilot {
     }
   }
 
+  /** Whether she can sail a course: a boat with sails cannot hold one closer than about 45° to the wind. */
+  private canLie(course: number): boolean {
+    if (this.sailless) return true;
+    const off = course - this.sim.out.twd;
+    return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > 0.8;
+  }
+
   /** The big figure on the pilot's screen. */
   label(): string {
     const s = this.sim.state;
-    let mode = this.engaged && !s.maneuver ? (s.helmMode as PilotMode) : this.mode;
+    let mode = this.engaged && !s.maneuver && !this.station ? (s.helmMode as PilotMode) : this.mode;
     if (this.sailless && mode === 'wind') mode = 'heading';
     if (mode === 'heading') return `${deg3(this.engaged ? s.helmTarget : s.heading)}°`;
     if (mode === 'wind') {
@@ -223,6 +274,7 @@ export class Pilot {
   private describe(): string {
     if (this.mode === 'heading') return `holding ${this.label()}`;
     if (this.mode === 'wind') return `holding the wind at ${this.label()}`;
+    if (this.following()) return this.station ? `astern of ${this.label()}, on her course` : this.sim.out.pilotBeating ? `beating up to ${this.label()}` : `following ${this.label()}`;
     return this.sim.out.pilotBeating ? `beating up to ${this.label()}` : `steering for ${this.label()}`;
   }
 

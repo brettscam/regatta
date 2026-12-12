@@ -7,10 +7,10 @@
 export const HUMAN = {
   /** A filled star. Plain text, so it works in a label, on a canvas and in a line of words alike. */
   icon: '★',
-  /** A bright blue that nothing else on the water or the chart uses: marks are amber, traffic teal, the plan magenta. */
-  colour: '#3fa9ff',
-  /** The same blue, dark enough to read on the chart's pale paper. */
-  ink: '#0b5fc4',
+  /** A violet that nothing else on the water or the chart uses: marks are amber, traffic teal, the stream blue, the plan magenta, danger red. */
+  colour: '#b79bff',
+  /** The same violet, dark enough to read on the chart's pale paper. */
+  ink: '#6a2fd6',
   /** What the chart's legend and a card's tooltip call her. */
   word: 'Player',
 } as const;
