@@ -17,6 +17,8 @@ export interface Identity {
   account: Account;
   /** The signed-in person's id as it stands, without waiting. */
   uid(): string | null;
+  /** Their access token as it stands, for a request made without the client (`usage.ts`). Null when signed out. */
+  token(): string | null;
   /** Settles once the session kept in this browser, or brought by a sign-in link, has been read. */
   ready: Promise<void>;
 }
@@ -38,12 +40,14 @@ function reason(error: { code?: string; status?: number; message?: string }, sen
 export function makeIdentity(client: SupabaseClient, arrivedWith: string): Identity {
   let uid: string | null = null;
   let email: string | null = null;
+  let token: string | null = null;
   let settled = false;
   const listeners = new Set<() => void>();
-  const take = (session: { user: { id: string; email?: string } } | null): void => {
+  const take = (session: { access_token?: string; user: { id: string; email?: string } } | null): void => {
     const before = uid;
     uid = session?.user.id ?? null;
     email = session?.user.email ?? null;
+    token = session?.access_token ?? null;
     if (settled && uid !== before) for (const l of [...listeners]) l();
   };
   const ready = client.auth.getSession().then(({ data }) => take(data.session), () => {}).then(() => { settled = true; });
@@ -123,6 +127,24 @@ export function makeIdentity(client: SupabaseClient, arrivedWith: string): Ident
         return { ok: false, reason: reason({}, false) };
       }
     },
+    updates: async () => {
+      if (!uid) return false;
+      try {
+        const { data } = await client.from('subscribers').select('updates').eq('uid', uid).maybeSingle();
+        return (data as { updates?: boolean } | null)?.updates === true;
+      } catch {
+        return false;
+      }
+    },
+    setUpdates: async (on) => {
+      if (!uid) return false;
+      try {
+        const { error } = await client.from('subscribers').upsert({ uid, updates: on }, { onConflict: 'uid' });
+        return !error;
+      } catch {
+        return false;
+      }
+    },
     signOut: async () => {
       await client.auth.signOut({ scope: 'local' }).catch(() => {});
     },
@@ -132,5 +154,5 @@ export function makeIdentity(client: SupabaseClient, arrivedWith: string): Ident
     },
   };
 
-  return { user, account, uid: () => uid, ready };
+  return { user, account, uid: () => uid, token: () => token, ready };
 }

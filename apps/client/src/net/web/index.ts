@@ -1,8 +1,9 @@
-import type { Account, Db, Room, UserApi, Voice } from '../platform';
+import type { Account, AdminApi, Db, Room, UsageApi, UserApi, Voice } from '../platform';
 import { makeClient } from './client';
 import { WebDb } from './db';
 import { makeIdentity } from './identity';
 import { WebRoom } from './room';
+import { WebUsage } from './usage';
 import { VoiceMesh } from './voice';
 
 /**
@@ -16,6 +17,10 @@ export interface Backend {
   db: Db;
   user: UserApi;
   account: Account;
+  /** Usage recording: see `usage.ts`. */
+  usage: UsageApi;
+  /** The owner's dashboard: asks the database's admin-only functions. */
+  admin: AdminApi;
   /** Settles once it is known whether this person is signed in. */
   ready: Promise<void>;
 }
@@ -52,5 +57,25 @@ function make(): Backend {
     return (radio ??= { area, mesh: new VoiceMesh(client, area, room(area).me) }).mesh;
   };
 
-  return { room, voice, db: new WebDb(client), user: identity.user, account: identity.account, ready: identity.ready };
+  const usage = new WebUsage(identity.uid, identity.token);
+  // Vercel's page-view count, on the deployed site only, and not for a browser that has asked not to be counted.
+  if (import.meta.env.PROD && !usage.optedOut && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) {
+    void import('@vercel/analytics').then((m) => m.inject()).catch(() => {});
+  }
+
+  const admin: AdminApi = {
+    is: async () => {
+      await identity.ready;
+      if (!identity.uid()) return false;
+      const { data, error } = await client.rpc('is_admin');
+      return !error && data === true;
+    },
+    ask: async (fn, args) => {
+      const { data, error } = await client.rpc(fn, args ?? {});
+      if (error) throw { code: error.code ?? 'unavailable', message: error.message };
+      return data as unknown;
+    },
+  };
+
+  return { room, voice, db: new WebDb(client), user: identity.user, account: identity.account, usage, admin, ready: identity.ready };
 }

@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { resolve } from 'node:path';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
 // SINGLE_FILE=1 inlines everything into one HTML file, for sharing a play-test build as a single page.
@@ -15,5 +16,7 @@ export default defineConfig({
     target: 'es2022',
     outDir: single ? 'dist-single' : 'dist',
     chunkSizeWarningLimit: 1500,
+    // The website has a second page: the owner's dashboard (admin.html, served at /admin). The artifact is the game alone.
+    rollupOptions: single ? {} : { input: { main: resolve(__dirname, 'index.html'), admin: resolve(__dirname, 'admin.html') } },
   },
 });

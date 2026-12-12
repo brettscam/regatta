@@ -12,12 +12,15 @@ import { mySailStyle, onMySailStyle } from './boat/sailStyle';
 import { openHome } from './ui/home';
 import { JoinFlow, WEATHER, type Choice, type WaterView } from './ui/join';
 import { COURSES, DEFAULT_COURSE, hasCourse, loadCourse } from './world/loadCourse';
+import * as usage from './usage/client';
 
 // Regatta. The world is a real past day on real water, replayed: NOAA's models of the wind, tidal stream and tide.
 // San Francisco Bay unless another water is chosen: ?course=san-juans opens on the San Juan Islands.
 // For play testing, the join screen can be skipped: ?go=1 with any of &spot=gate &boat=perf45 &tutorial=1
 // &time=evening or &start=8.5 (hours into the season, which begins at 08:00) &x=1300&y=250&hdg=293
 const params = new URLSearchParams(location.search);
+// The owner's dashboard is a page of its own, on the website only. ?admin=1 goes there.
+if (import.meta.env.VITE_BACKEND === 'supabase' && params.get('admin') === '1') location.replace('/admin.html');
 const num = (key: string, fallback: number) => {
   const v = Number(params.get(key));
   return params.has(key) && Number.isFinite(v) ? v : fallback;
@@ -94,7 +97,17 @@ function setClock(choice: Choice): void {
   world.windBoost = Math.min(2, Math.max(0.5, num('boost', (t.boost ?? 1) * level)));
 }
 setClock(settle({}));
-const stage = new Stage(document.getElementById('view') as HTMLCanvasElement, data, world);
+const stage = (() => {
+  try {
+    const made = new Stage(document.getElementById('view') as HTMLCanvasElement, data, world);
+    usage.visit(true);
+    return made;
+  } catch (e) {
+    // No 3D view on this device: worth knowing how often.
+    usage.visit(false);
+    throw e;
+  }
+})();
 
 /** Change the water: fetch the course if it is not here yet, and put it on the stage with a world of its own. */
 async function useCourse(id: string): Promise<void> {
@@ -169,6 +182,7 @@ function castOff(choice: Choice, resume?: SimState, clock?: number): void {
     session?.setSailStyle(style);
   });
   board.context = () => ({ ...session!.report(), spot: choice.spot, startTime: choice.time });
+  usage.castOff(choice, !!resume);
   const handles = session.debug();
   Object.assign(handles, { stage });
   Object.assign(window, { regatta: handles, slackTide: handles });
@@ -206,6 +220,7 @@ function begin(): void {
   // The front page first. A link to a race goes straight to the way in, as it always has.
   if (params.has('race')) return wayIn();
   const last = savedChoice();
+  usage.shown('home');
   openHome({
     choice: raceNight(settle(last)),
     returning: typeof last.spot === 'string' && typeof last.boat === 'string',
@@ -226,6 +241,7 @@ function begin(): void {
 
 /** The way in: where, lesson, boat. */
 function wayIn(): void {
+  usage.shown('join');
   new JoinFlow({
     ...waterView(),
     waters: COURSES,
