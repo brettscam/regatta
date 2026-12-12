@@ -82,7 +82,7 @@ export const KEY_GROUPS: KeyGroup[] = [
   { id: 'stereo', title: 'The stereo', note: 'A few tapes aboard, for a long reach. On the website only: the music is played by YouTube\'s own player, which shows on the stereo\'s screen while it is on. Nobody else on the water hears it.', rows: [
     { keys: [';'], name: 'Stereo', what: 'On or off. Its screen comes up in the corner beside the chart while it plays, and goes away when you switch it off. The music drops under the radio.' },
     { keys: ['\''], name: 'Next tape', what: 'The next song. With the stereo off, this switches it on.' },
-    { keys: ['Shift', '+', '\''], name: 'Previous tape', what: 'The song before.' },
+    { keys: ['Shift', '+', '\''], name: 'Previous tape', what: 'The song before this one, round to the last from the first.' },
     { keys: ['Shift', '+', ';'], name: 'Stereo volume', what: 'Turns the knob one stop: quarter, half, three quarters, full, and round again. It also follows the game\'s own sound.' },
   ] },
   { id: 'help', title: 'Time, and getting unstuck', rows: [
