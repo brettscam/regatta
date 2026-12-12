@@ -22,6 +22,7 @@ import type { Residents } from './aboard/residents';
 import type { Powerboat } from './aboard/powerboat';
 import type { Usage } from './aboard/usage';
 import { moment } from './usage/client';
+import type { Company } from './aboard/company';
 import { ROD_HOLDERS } from './boat/buildConsole';
 import { Fleet, type Identity } from './net/fleet';
 import { alone } from './net/platform';
@@ -63,6 +64,10 @@ export interface SessionOptions {
   x: number;
   y: number;
   headingDeg?: number;
+  /** How fast she is going as she starts, knots. 5 for a boat with sails when left out; a boat with none always starts stopped. */
+  speedKt?: number;
+  /** True when she was started beside the boats already out (`company/startBeside.ts`): she follows the nearest until told otherwise. */
+  beside?: boolean;
   route: Waypoint[];
   /** Walk the player through a first sail. */
   tutorial: boolean;
@@ -134,6 +139,7 @@ export class Session {
   private powerboat: Powerboat | null = null;
   /** Usage recording, on the website only. */
   private usage: Usage | null = null;
+  private company: Company | null = null;
   private readonly elsewhere: TrafficVessel[] = [];
   private readonly watch = { shallow: false, aground: false, marksReached: 0, warned: new Map<string, number>(), crashGybes: 0, knockdowns: 0, broaches: 0, wraps: 0, capsizes: 0, damage: 0 };
 
@@ -156,7 +162,7 @@ export class Session {
     const wind = world.wind(opts.x, opts.y, 0);
     // The sim is not handed the world itself but the world as she feels it, so a wind shadow is just a lighter wind to it.
     this.air = new ShadedWind(world);
-    this.sim = new Sim(opts.spec, this.air, { x: opts.x, y: opts.y, headingDeg: opts.headingDeg ?? this.firstHeading(wind.dir), speedKt: opts.spec.power ? 0 : 5 });
+    this.sim = new Sim(opts.spec, this.air, { x: opts.x, y: opts.y, headingDeg: opts.headingDeg ?? this.firstHeading(wind.dir), speedKt: opts.spec.power ? 0 : opts.speedKt ?? 5 });
     this.sim.trimForWind();
     // Until the player takes the wheel, the boat holds her angle to the wind.
     this.sim.setHelm('wind');
@@ -209,6 +215,7 @@ export class Session {
         const race = this.race;
         return race?.call && race.started && race.finish === null ? race.call.id : null;
       },
+      follow: () => this.company?.pilotTarget() ?? null,
     });
 
     // Shared water: other people with this page open, each sailing their own boat. One clock for everyone.
@@ -316,6 +323,7 @@ export class Session {
       alarm: (text) => this.alarm(text),
       sharing: () => this.sharing,
       company: () => this.fleet.boats,
+      routePilot: () => this.pilot.followNow(),
       race: this.race,
       races: opts.races,
       seasonNow: () => world.seasonTime(this.sim.state.t),
@@ -335,6 +343,9 @@ export class Session {
     this.residents = this.features.find((f): f is Residents => f.id === 'residents') ?? null;
     this.powerboat = this.features.find((f): f is Powerboat => f.id === 'powerboat') ?? null;
     this.usage = this.features.find((f): f is Usage => f.id === 'usage') ?? null;
+    this.company = this.features.find((f): f is Company => f.id === 'company') ?? null;
+    // A lesson has the helm to itself: nobody is followed during one.
+    if (opts.beside && !opts.resume && !opts.tutorial) this.company?.lead();
   }
 
   /**
@@ -463,7 +474,7 @@ export class Session {
       traffic = all;
     }
     if (!this.fleet.boats.length) return traffic;
-    const company: TrafficVessel[] = this.fleet.boats.map((b) => ({ id: `boat-${b.peer}`, name: b.boatName || b.name || 'Another boat', kind: 'sail', x: b.x, y: b.y, heading: b.heading, sog: b.sog, length: b.length, beam: b.length / 3 }));
+    const company: TrafficVessel[] = this.fleet.boats.map((b) => ({ id: `boat-${b.peer}`, name: b.boatName || b.name || 'Another boat', kind: 'sail', x: b.x, y: b.y, heading: b.heading, sog: b.sog, length: b.length, beam: b.length / 3, human: b.name || b.boatName || 'Another boat' }));
     return [...traffic, ...company];
   }
 
@@ -663,10 +674,12 @@ export class Session {
     // One wind for everyone on the water: the hardest blow anyone brought with them.
     for (const b of fleet.boats) if (b.windBoost > world.windBoost) world.windBoost = b.windBoost;
     if (fleet.adoptClock !== null) {
-      world.startOffset += fleet.adoptClock - world.seasonTime(sim.state.t);
+      const moved = fleet.adoptClock - world.seasonTime(sim.state.t);
+      world.startOffset += moved;
       fleet.adoptClock = null;
       const time = world.dateAt(sim.state.t).toLocaleTimeString('en-GB', { timeZone: stage.course.timeZone, hour: '2-digit', minute: '2-digit', hour12: false });
-      hud.raiseAlarm(`Other boats are out. You have joined their time of day: ${time}`, 7);
+      // A boat started beside the fleet took up its clock as she was placed: there is nothing new to tell her.
+      if (Math.abs(moved) > 5) hud.raiseAlarm(`Other boats are out. You have joined their time of day: ${time}`, 7);
     }
     if (this.sharing) {
       this.paused = false;
@@ -701,7 +714,8 @@ export class Session {
     // The sea in words goes with the wind's: what the water is doing, then what the air is.
     const wakeLine = seaway.wake.height > 0.15 && !away ? (seaway.slatting && !this.spec.power ? 'sails slatting in a wake' : "ship's wake") : '';
     // A powerboat is told what speed the sea is good for on this heading: it is the number she is driven by.
-    const airLine = [seaway.words, this.powerboat?.seaNote() ?? '', wakeLine, this.air.factor < 0.93 && lostKt >= 1 ? `bad air, ${lostKt} kt down` : '', gust.line].filter(Boolean).join(' · ');
+    // Another player within a few miles leads the line: who, how far and which way.
+    const airLine = [this.company?.line() ?? '', seaway.words, this.powerboat?.seaNote() ?? '', wakeLine, this.air.factor < 0.93 && lostKt >= 1 ? `bad air, ${lostKt} kt down` : '', gust.line].filter(Boolean).join(' · ');
     if (doing) hud.setSail(doing, '', airLine);
     // A boat with no sails has no point of sail. Her own feature says what she is doing; this is only for the moment before it does.
     else if (this.spec.power) hud.setSail('Lying stopped', '', airLine);

@@ -1,3 +1,4 @@
+import { HUMAN } from '../company/human';
 import { KT, R2D } from '@slack-tide/sim';
 import type { RemoteBoat } from '../net/fleet';
 import { alone as noHost, onWeb } from '../net/platform';
@@ -177,7 +178,7 @@ export class FleetPanel {
       // What she is doing, and the state of her hull if it is not sound. Both are her own page's word.
       const hull = damageNote(b.damage);
       const doing = b.damage >= 100 ? hull : [b.status || `${(b.sog / KT).toFixed(1)} kt`, hull].filter(Boolean).join(' · ');
-      return `<li><b>${esc(b.name || 'A skipper')}</b><span>${esc(b.boatName || 'Another boat')}</span><span>${esc(doing)}</span><span>${(d / 1852).toFixed(d < 1852 ? 2 : 1)} nm at ${brg}°</span></li>`;
+      return `<li><b><span style="color:${HUMAN.colour}" title="${HUMAN.word}">${HUMAN.icon}</span> ${esc(b.name || 'A skipper')}</b><span>${esc(b.boatName || 'Another boat')}</span><span>${esc(doing)}</span><span>${(d / 1852).toFixed(d < 1852 ? 2 : 1)} nm at ${brg}°</span></li>`;
     }).join('');
     const mine = `<li class="me"><b>${esc(me.name || 'You')}</b><span>${esc(me.boatName)}</span><span>${esc(me.status || `${(me.sog / KT).toFixed(1)} kt`)}</span><span>you</span></li>`;
     const alone = this.ctx.boats().length ? ''
