@@ -326,7 +326,7 @@ export function micWord(mic: string, held: boolean): string {
 // ---- a radio check ---------------------------------------------------------------------------------
 
 /** The loudest the microphone has to have been for the station to say it heard a voice. */
-export const HEARD_LEVEL = 0.06;
+export const HEARD_LEVEL = 0.03;
 /** A radio check is answered when the key was held this long at least, seconds, and not more often than every so many. */
 export const CHECK_HOLD = 0.5;
 export const CHECK_GAP = 40;

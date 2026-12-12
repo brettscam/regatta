@@ -93,7 +93,8 @@ export interface Feature {
   /**
    * ashore: a key before the game's own keys see it, for a feature that has taken the player off the boat altogether
    * and needs keys the boat uses (walking with W A S D, the numbers). Return true to keep it from everything else.
-   * Only take a key while the feature's `focus` is in force.
+   * Only take a key while the feature's `focus` is in force, or while it has a card open that the keys are for
+   * (the radio card's numbers).
    */
   firstKey?(code: string, shift: boolean): boolean;
   /**
