@@ -20,6 +20,8 @@ import { createFeatures } from './aboard/index';
 import type { AboardContext, Feature } from './aboard/feature';
 import type { Residents } from './aboard/residents';
 import type { Powerboat } from './aboard/powerboat';
+import type { Usage } from './aboard/usage';
+import { moment } from './usage/client';
 import { ROD_HOLDERS } from './boat/buildConsole';
 import { Fleet, type Identity } from './net/fleet';
 import { alone } from './net/platform';
@@ -130,6 +132,8 @@ export class Session {
   /** The boats that live on this water, as other vessels. See `aboard/residents.ts`. */
   private residents: Residents | null = null;
   private powerboat: Powerboat | null = null;
+  /** Usage recording, on the website only. */
+  private usage: Usage | null = null;
   private readonly elsewhere: TrafficVessel[] = [];
   private readonly watch = { shallow: false, aground: false, marksReached: 0, warned: new Map<string, number>(), crashGybes: 0, knockdowns: 0, broaches: 0, wraps: 0, capsizes: 0, damage: 0 };
 
@@ -293,7 +297,10 @@ export class Session {
       cyclePilotMode: () => this.pilot.cycle(),
       sheetsInHand: () => this.pilot.sheetsInHand(),
       pilotTag: () => this.pilot.tag(),
-      controlUsed: (control) => this.coach?.used(control),
+      controlUsed: (control) => {
+        this.coach?.used(control);
+        this.usage?.control(control);
+      },
       toggleHints: () => this.hud.raiseAlarm(this.hints.toggle(), 4),
       openHail: () => this.openHail(),
       toggleFleet: () => this.fleetPanel.toggle(),
@@ -327,6 +334,7 @@ export class Session {
     this.features = createFeatures(this.aboard);
     this.residents = this.features.find((f): f is Residents => f.id === 'residents') ?? null;
     this.powerboat = this.features.find((f): f is Powerboat => f.id === 'powerboat') ?? null;
+    this.usage = this.features.find((f): f is Usage => f.id === 'usage') ?? null;
   }
 
   /**
@@ -411,7 +419,10 @@ export class Session {
       // Other people's boats hear it, and so does any boat that lives here and is close enough.
       const company = this.fleet.hail(text);
       const locals = this.features.filter((f) => f.hail?.(text)).length > 0;
-      if (company || locals) this.heard('You', text);
+      if (company || locals) {
+        this.heard('You', text);
+        moment('hail', { fleet: company, local: locals });
+      }
       else this.hud.raiseAlarm(alone() ? 'Nobody near enough to hear that. Sail within a few hundred metres of a boat and hail her again' : 'Nobody near enough to hear that. Hail when other people are on the water with you, or within a few hundred metres of a boat that lives here', 6);
     });
     input.addEventListener('blur', () => { this.hailBox.hidden = true; });
