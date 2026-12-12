@@ -35,6 +35,7 @@ export class Rating implements Feature {
   private stars = 0;
   private touched = false;
   private sending = false;
+  private last = performance.now();
 
   constructor(private readonly ctx: AboardContext) {
     this.memory = readRating(saved());
@@ -66,7 +67,11 @@ export class Rating implements Feature {
     this.put();
   }
 
-  update(dt: number): void {
+  update(): void {
+    // The wall clock, as in `usage.ts`.
+    const now = performance.now();
+    const dt = Math.min(5, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
     this.seconds += dt;
     if (this.up && !this.touched && !this.sending) {
       this.left -= dt;
@@ -136,7 +141,7 @@ export class Rating implements Feature {
       <header><b>How is it so far?</b><button type="button" class="quiet" data-act="close" aria-label="Close">Close</button></header>
       <div class="stars" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="false" data-star="${n}" aria-label="${n} ${n === 1 ? 'star' : 'stars'}">★</button>`).join('')}</div>
       <input type="text" data-comment maxlength="${COMMENT_MOST}" placeholder="Anything to add? One line (optional)" autocomplete="off" aria-label="A line about it, if you like">
-      <label class="tell"><input type="checkbox" data-tell> Tell me about scheduled races${signedIn ? '' : '<i> (by email, after a sign-in)</i>'}</label>
+      <label class="tell"><input type="checkbox" data-tell><span>Tell me about scheduled races${signedIn ? '' : '<i> (by email, after a sign-in)</i>'}</span></label>
       <footer><button type="button" class="primary" data-act="send" disabled>Send</button><span class="quiet">It goes to the people building Regatta.</span></footer>`;
     this.el.hidden = false;
   }

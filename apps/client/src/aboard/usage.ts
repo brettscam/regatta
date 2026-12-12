@@ -40,6 +40,7 @@ export class Usage implements Feature {
   private place: KeyPlace = 'boat';
   private tx = false;
   private radio = { n: 0, s: 0 };
+  private last = performance.now();
 
   constructor(private readonly ctx: AboardContext) {
     const s = ctx.sim.state;
@@ -57,7 +58,11 @@ export class Usage implements Feature {
     if (id) this.used(id);
   }
 
-  update(dt: number): void {
+  update(): void {
+    // The wall clock, not the frame's: a slow machine's frames are counted short. A gap is a hidden tab.
+    const now = performance.now();
+    const dt = Math.min(5, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
     this.seconds += dt;
     if (this.tx) this.radio.s += dt;
     this.acc += dt;
