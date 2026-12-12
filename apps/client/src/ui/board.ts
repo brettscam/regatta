@@ -9,7 +9,9 @@ import { met } from '../aboard/met';
 import { residentWaters } from '../aboard/residentData';
 import { COURSES } from '../world/loadCourse';
 import { TIP_STORE, readMemory, writeMemory } from '../aboard/tipRules';
+import { groupIcon, iconOf } from '../data/keyIcons';
 import { KEY_GROUPS, isNewSince } from '../data/keys';
+import { icon } from './icons';
 import type { Logbook } from '../net/logbook';
 import { KIND_NAMES, rankOf, topEarners } from '../xp/score';
 import { account as askAccount, alone, onWeb, usage as askUsage, type Account, type UsageApi } from '../net/platform';
@@ -460,10 +462,10 @@ export class Board {
   private keys(): string {
     const ids = notes.map((n) => n.id);
     const caps = (keys: string[]): string => keys.map((k) => (k === '+' ? '<i>+</i>' : k.length > 6 ? `<span class="gesture">${esc(k)}</span>` : `<kbd>${esc(k)}</kbd>`)).join('');
-    const groups = KEY_GROUPS.map((g) => `<section class="keygroup"><h3>${esc(g.title)}</h3>${g.note ? `<p class="lede">${esc(g.note)}</p>` : ''}
+    const groups = KEY_GROUPS.map((g) => `<section class="keygroup"><h3>${icon(groupIcon(g.id), 22)}${esc(g.title)}</h3>${g.note ? `<p class="lede">${esc(g.note)}</p>` : ''}
       <ul class="keylist">${g.rows.map((r) => {
         const fresh = isNewSince(r.since, this.seenAtLoad, ids);
-        return `<li data-find="${esc(`${r.keys.join(' ')} ${r.name} ${r.what} ${g.title}${fresh ? ' new' : ''}`.toLowerCase())}"><span class="caps">${caps(r.keys)}</span><span class="what"><b>${esc(r.name)}${fresh ? '<em class="fresh">New</em>' : ''}</b>${esc(r.what)}</span></li>`;
+        return `<li data-find="${esc(`${r.keys.join(' ')} ${r.name} ${r.what} ${g.title}${fresh ? ' new' : ''}`.toLowerCase())}">${icon(iconOf(r), 22)}<span class="caps">${caps(r.keys)}</span><span class="what"><b>${esc(r.name)}${fresh ? '<em class="fresh">New</em>' : ''}</b>${esc(r.what)}</span></li>`;
       }).join('')}</ul></section>`).join('');
     const off = this.tipsOff();
     return `<div class="keypage">

@@ -13,6 +13,7 @@ import { tableOf } from '../fishing/table';
 import { FlowView } from './flow';
 import { Mooring } from './mooring';
 import { Pilotage } from './pilotage';
+import { Primer } from './primer';
 import { Guide } from './guide';
 import { Kayak } from './kayak';
 import { Landmarks } from './landmarks';
@@ -59,7 +60,7 @@ export function createFeatures(ctx: AboardContext): Feature[] {
     // The other people on the water. Ahead of the guide, which it borrows: Shift+G is its key and plain G the guide's.
     new Company(ctx),
     new Guide(ctx),
-    new CheatStrip(ctx),
+    new Primer(ctx), new CheatStrip(ctx),
     new Radio(ctx),
     // The stereo: ; and ' are its own keys and it gives no status. Off until asked for, and it plays on the website only.
     new Stereo(ctx),

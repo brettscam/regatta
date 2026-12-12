@@ -401,17 +401,20 @@ body.lobby .trimcard { display: none; }
 /* ---- keys tab ----------------------------------------------------------------------------------- */
 .board-frame nav { flex-wrap: wrap; }
 .board .keypage { display: grid; gap: 22px; max-width: 720px; margin: 0 auto; width: 100%; }
-.board .keygroup h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.board .keygroup h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 9px; }
+.board .keygroup h3 .ico { flex: none; color: var(--amber); }
 .board .keygroup .lede { margin-bottom: 4px; }
 .board .keylist { display: grid; gap: 0; margin-top: 6px; }
-.board .keylist li { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 16px; align-items: start; padding: 10px 0; border-top: 1px solid rgba(238, 243, 244, 0.09); }
+.board .keylist li { display: grid; grid-template-columns: 22px 140px minmax(0, 1fr); gap: 14px; align-items: start; padding: 10px 0; border-top: 1px solid rgba(238, 243, 244, 0.09); }
+.board .keylist li[hidden] { display: none; }
+.board .keylist li > .ico { margin-top: 4px; color: rgba(238, 243, 244, 0.82); }
 .board .keylist .caps { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
 .board .keylist kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); background: rgba(238, 243, 244, 0.09); border: 1px solid rgba(238, 243, 244, 0.28); border-bottom-width: 3px; border-radius: 7px; }
 .board .keylist .caps i { font-style: normal; color: var(--dim); }
 .board .keylist .gesture { font-size: 12.5px; font-weight: 600; color: var(--amber); line-height: 1.3; padding-top: 6px; }
 .board .keylist .what { font-size: 14px; line-height: 1.5; color: rgba(238, 243, 244, 0.84); }
 .board .keylist .what b { display: block; font-size: 14.5px; color: var(--ink); }
-@media (max-width: 560px) { .board .keylist li { grid-template-columns: 1fr; gap: 6px; } }
+@media (max-width: 560px) { .board .keylist li { grid-template-columns: 22px minmax(0, 1fr); gap: 6px 12px; } .board .keylist .what { grid-column: 2; } }
 
 /* ---- roadmap as a board: sprint columns across, lanes by area ------------------------------------ */
 .board-frame.wide { width: min(1320px, 100%); }
@@ -482,12 +485,66 @@ body.lobby .night { display: none; }
 /* ---- the main keys, across the top for the first minute ------------------------------------------- */
 .cheat[hidden] { display: none; }
 /* It sits in the clear water between the instruments on the left and the clock on the right, which is a little right of centre. */
-.cheat { left: calc(50% + 125px); top: var(--edge-top); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; padding: 8px 14px; width: max-content; max-width: calc(100% - 590px); font-size: 12.5px; color: rgba(238, 243, 244, 0.86); pointer-events: none; }
-.cheat span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.cheat { left: calc(50% + 125px); top: var(--edge-top); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 0; padding: 7px 4px; width: max-content; max-width: calc(100% - 590px); font-size: 12.5px; color: rgba(238, 243, 244, 0.8); background: rgba(9, 18, 24, 0.78); pointer-events: none; }
+/* Groups (steer, sails, the rest, help) with a hairline between them; a group stays whole when the strip wraps. */
+.cheat .grp { display: inline-flex; align-items: center; gap: 13px; padding: 0 12px; white-space: nowrap; }
+.cheat .grp + .grp { border-left: 1px solid rgba(238, 243, 244, 0.16); }
+.cheat .it { display: inline-flex; align-items: center; gap: 4px; }
+.cheat .it em { font-style: normal; margin-left: 2px; }
+.cheat .ico { flex: none; color: rgba(238, 243, 244, 0.86); }
+.cheat kbd + .ico { margin-left: 5px; }
 .cheat kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 5px; font: inherit; font-size: 11.5px; font-weight: 600; color: var(--ink); background: rgba(238, 243, 244, 0.1); border: 1px solid rgba(238, 243, 244, 0.3); border-bottom-width: 2px; border-radius: 5px; }
+/* The two or three to do first. */
+.cheat .first { color: var(--ink); font-weight: 600; }
+.cheat .first .ico { color: var(--amber); }
+.cheat .first kbd { background: rgba(255, 196, 107, 0.16); border-color: rgba(255, 196, 107, 0.6); }
 .cheat .more { color: var(--dim); }
+/* The faint part of an icon: the hull under a sail. */
+.ico .f { opacity: 0.55; }
 body.lobby .cheat { display: none; }
-@media (max-width: 1340px) { .cheat { left: 50%; top: auto; bottom: calc(var(--edge-bottom) + 210px); max-width: calc(100% - 32px); } }
+/* With icons the row is about 960 px long: it goes across the top only where that fits between the instruments and the clock. */
+@media (max-width: 1700px) { .cheat { left: 50%; top: auto; bottom: calc(var(--edge-bottom) + 210px); max-width: calc(100% - 32px); } }
+/* A narrow window: closer together, and without the reminder of its own key, so the rest stays on one row at 900 px. */
+@media (max-width: 1040px) { .cheat .grp { gap: 10px; padding: 0 9px; } .cheat .more { display: none; } }
+
+/* ---- how she sails: the first sail's one card. Down the left, clear of the boat it is about. ---------- */
+.primer { z-index: 3; left: var(--edge-left); bottom: calc(var(--edge-bottom) + 112px); width: min(466px, calc(100% - 32px)); display: flex; align-items: center; gap: 6px 10px; padding: 10px 14px 10px 6px; background: rgba(9, 18, 24, 0.88); border-color: rgba(255, 196, 107, 0.5); border-radius: 12px; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.3); animation: primer-in 0.3s ease-out; transition: border-color 0.3s ease; }
+@keyframes primer-in { from { opacity: 0; } to { opacity: 1; } }
+.primer.done { border-color: #86dba8; }
+.primer-boat { flex: none; color: var(--ink); }
+.primer-boat .f { opacity: 0.45; }
+.primer-boat .wind { color: var(--amber); stroke-width: 2.6; }
+.primer-boat [data-part] { transition: color 0.25s ease, opacity 0.25s ease; }
+.primer-boat .lit { color: var(--amber); opacity: 1; }
+.primer-side { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.primer header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+.primer header b { font-size: 15px; font-weight: 600; }
+.primer header span { font-size: 12px; color: var(--amber); }
+.primer ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.primer li { display: grid; grid-template-columns: 116px minmax(0, 1fr) 16px; align-items: center; gap: 10px; padding: 5px 0; border-top: 1px solid rgba(238, 243, 244, 0.1); }
+.primer .caps { display: inline-flex; align-items: center; gap: 4px; }
+.primer .caps .ico { flex: none; color: var(--amber); }
+.primer .caps kbd + .ico { margin-left: 5px; }
+.primer kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 6px; font: inherit; font-size: 12px; font-weight: 600; color: var(--ink); background: rgba(238, 243, 244, 0.1); border: 1px solid rgba(238, 243, 244, 0.32); border-bottom-width: 3px; border-radius: 6px; }
+.primer .what { font-size: 12.5px; line-height: 1.35; color: rgba(238, 243, 244, 0.84); }
+.primer .what b { display: block; font-size: 13.5px; color: var(--ink); font-weight: 600; }
+.primer .tick { width: 14px; height: 14px; border: 1.5px solid rgba(238, 243, 244, 0.3); border-radius: 50%; }
+.primer li.done .tick { border-color: #86dba8; background: #86dba8; box-shadow: inset 0 0 0 2.5px rgba(9, 18, 24, 0.9); }
+.primer li.done .caps .ico { color: #86dba8; }
+.primer footer { display: flex; align-items: center; gap: 10px; padding-top: 6px; border-top: 1px solid rgba(238, 243, 244, 0.1); }
+.primer footer span { flex: 1; font-size: 11.5px; line-height: 1.35; color: var(--dim); }
+.primer button { font: inherit; font-size: 12px; color: var(--ink); background: rgba(238, 243, 244, 0.06); border: 1px solid var(--edge); border-radius: 8px; padding: 5px 11px; cursor: pointer; white-space: nowrap; }
+.primer button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+body.lobby .primer, body:has(#readout.hidden) .primer { display: none; }
+@media (prefers-reduced-motion: reduce) { .primer { animation: none; } }
+@media (max-width: 760px) {
+  .primer { left: 16px; bottom: calc(var(--edge-bottom) + 232px); padding: 8px 10px 8px 2px; gap: 6px; }
+  .primer-boat { width: 84px; height: 93px; }
+  .primer li { grid-template-columns: auto minmax(0, 1fr) 16px; }
+  .primer .what { font-size: 12px; }
+  .primer header span, .primer footer span { display: none; }
+  .primer footer { justify-content: flex-end; }
+}
 
 /* The race panel's three parts stack like the single column they replaced. */
 .fleet-body .part { display: flex; flex-direction: column; gap: 10px; }
@@ -715,6 +772,8 @@ body:not(.lobby):has(#readout.hidden) .boardlink { left: var(--edge-left); }
 .tip p { margin: 0; font-size: 13.5px; line-height: 1.45; color: rgba(238, 243, 244, 0.9); overflow-wrap: anywhere; }
 .tip ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .tip li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid rgba(238, 243, 244, 0.1); font-size: 13px; line-height: 1.3; }
+.tip li .ico { flex: none; color: var(--amber); }
+.tip li > span:first-of-type { flex: 1; min-width: 0; }
 .tip li kbd { min-width: 22px; height: 22px; padding: 0 5px; font-size: 11.5px; border-bottom-width: 2px; }
 .tip footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 2px; }
 .tip button { font: inherit; font-size: 12.5px; color: var(--ink); background: rgba(238, 243, 244, 0.06); border: 1px solid var(--edge); border-radius: 8px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }

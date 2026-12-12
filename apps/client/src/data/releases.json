@@ -1,6 +1,16 @@
 {
   "notes": [
     {
+      "id": "v48",
+      "date": "2026-12-12",
+      "title": "Pictures for the keys",
+      "items": [
+        "Every key now has a small drawing beside it: on the strip of main keys, in the Keys tab of the board, and on the tips that pop up while you sail. The sailing ones show what happens: a sail drawn in tight for pull it in, the boat's track swinging through the wind for tack.",
+        "The strip is shorter and grouped, with the first things to try picked out in gold.",
+        "On your first sail one card shows your boat from above with the wind and her sails as they really are, and the four keys to try: A and D to steer, W and S for the mainsail, T to tack, P for the autopilot. Nothing here is a button; the keys still do the sailing."
+      ]
+    },
+    {
       "id": "v47",
       "date": "2026-12-12",
       "title": "Find the fleet",
