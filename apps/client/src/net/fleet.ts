@@ -9,6 +9,7 @@ import { mySailStyleCode, readSailStyle } from '../boat/sailStyle';
 import { readDamage } from '../aboard/contactRules';
 import { readTender, type TenderReport } from '../aboard/tenders'; // tender
 import { readDive } from '../aboard/diveRules'; // dive
+import { cleanName, cleanText, hearGate } from '../aboard/radioRules'; // radio
 import { room as askRoom, user as askUser, type Room, type RoomPeer, type UserApi } from './platform';
 
 /**
@@ -103,6 +104,8 @@ export interface RemoteBoat {
   ashoreAt: number;
   hail: string;
   hailAt: number;
+  /** radio: this person's id from the platform, where she sent one. Muting her for good goes by it. */
+  readonly userId?: string;
 }
 
 const num = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
@@ -125,6 +128,8 @@ class Remote implements RemoteBoat {
   /** True once the platform has supplied this person's name, which then wins over what the page says. */
   platformName = false;
   onHail: (text: string) => void = () => {};
+  /** radio: what a hail from her is taken as. Cleaned to plain text; '' when she is muted or sending too fast. */
+  accept: (raw: string) => string = (raw) => cleanText(raw);
   private hailStamp = -1;
   /** The skipper's avatar as she last sent it. */
   private av = '';
@@ -193,7 +198,7 @@ class Remote implements RemoteBoat {
     };
     this.heardAt = now;
     this.guest = p.guest;
-    if (typeof v.sk === 'string' && !this.platformName) this.name = v.sk.slice(0, 20);
+    if (typeof v.sk === 'string' && !this.platformName) this.name = cleanName(v.sk, 20);
     this.fresh = v.nw === 1;
     if (typeof v.av === 'string' && v.av !== this.av) this.view.setAvatar(readAvatar((this.av = v.av.slice(0, 120))));
     if (typeof v.sl === 'string' && v.sl !== this.sl) this.view.setSailStyle(readSailStyle((this.sl = v.sl.slice(0, 60))));
@@ -218,10 +223,11 @@ class Remote implements RemoteBoat {
     if (mt !== this.hailStamp) {
       const first = this.hailStamp === -1;
       this.hailStamp = mt;
-      if (!first && mt && typeof v.msg === 'string' && v.msg.trim()) {
-        this.onHail(v.msg.slice(0, 160));
+      const said = !first && mt && typeof v.msg === 'string' ? this.accept(v.msg) : '';
+      if (said) {
+        this.onHail(said);
         // ashore
-        this.hail = v.msg.slice(0, 160);
+        this.hail = said;
         this.hailAt = now;
       }
     }
@@ -334,12 +340,14 @@ export class Fleet {
 
   /** Called when another boat hails. */
   onHail: (from: string, text: string) => void = () => {};
+  /** radio: true for a boat this player has muted (`aboard/radio.ts` sets it). Nothing she writes is shown. */
+  muted: (peer: string, userId: string | undefined) => boolean = () => false;
   private hailed: { text: string; at: number } | null = null;
 
   /** Hail every boat here. It rides along with this boat's position, so anyone who can see her can hear her. */
   hail(text: string): boolean {
     if (!this.room) return false;
-    this.hailed = { text: text.slice(0, 160), at: Date.now() };
+    this.hailed = { text: cleanText(text), at: Date.now() };
     this.sendClock = 0;
     return true;
   }
@@ -376,7 +384,7 @@ export class Fleet {
       // What she says she is. All of it is another page's word, so check it before using it.
       const v = p.presence;
       const boat = typeof v.boat === 'string' && this.yard[v.boat] ? v.boat : this.me.boat;
-      const who: Identity = { boat, colour: typeof v.col === 'string' ? v.col : '', name: typeof v.nm === 'string' ? v.nm.slice(0, 24) : '' };
+      const who: Identity = { boat, colour: typeof v.col === 'string' ? v.col : '', name: cleanName(v.nm) };
       let r = this.remotes.get(p.peer);
       if (r && r.identity !== `${who.boat}|${who.colour}|${who.name}`) {
         r.dispose(this.scene);
@@ -388,6 +396,9 @@ export class Fleet {
         r = new Remote(p.peer, this.yard[who.boat], who, this.env, this.scene);
         const made = r;
         r.onHail = (text) => this.onHail(made.name || made.boatName || 'Another boat', text);
+        // radio: no more from one boat than an honest one sends, and nothing from one that is muted.
+        const gate = hearGate();
+        r.accept = (raw) => (this.muted(made.peer, made.userId) || !gate.allow(Date.now() / 1000) ? '' : cleanText(raw));
         this.remotes.set(p.peer, r);
         this.nameClock = 0;
       }
@@ -475,7 +486,7 @@ export class Fleet {
           for (const r of this.remotes.values()) {
             const n = r.userId ? ps[r.userId]?.name : '';
             if (n) {
-              r.name = n.split(' ')[0];
+              r.name = cleanName(n.split(' ')[0]);
               r.platformName = true;
             }
           }

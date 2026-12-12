@@ -8,6 +8,9 @@ import { visited } from '../aboard/visited';
 import type { ChartArea, CourseFeatures } from '../world/features';
 import { chartLayers, setChartLayer } from './chartLayers'; // extra layers (fishing)
 
+/** Mark names can come from a race another player called, and vessel names from other players' boats: never markup. */
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
 const D2R = Math.PI / 180;
 const NM = 1852;
 /** The flood sets about east-north-east through the Golden Gate. A course with another tidal gate gives its own bearing. */
@@ -1202,7 +1205,7 @@ export class Chart {
       }
       const stream = leg ? (Math.abs(leg.streamKt) < 0.1 ? 'slack' : `${Math.abs(leg.streamKt).toFixed(1)} ${leg.streamKt > 0 ? 'fair' : 'foul'}`) : '';
       return `<tr class="${done ? 'done' : i === st.nextIndex ? 'next' : ''}">
-        <td>${i + 1}</td><td class="name">${m.name}</td>
+        <td>${i + 1}</td><td class="name">${esc(m.name)}</td>
         <td>${leg ? `${pad3(leg.bearing)}°` : ''}</td><td>${leg ? metresToNm(leg.distance).toFixed(2) : ''}</td>
         <td>${leg ? `${leg.twsKt.toFixed(0)} kt ${this.host.underPower?.() ? WIND_ON[leg.sail] ?? '' : leg.sail}` : ''}</td><td>${stream}</td>
         <td>${leg ? leg.sogKt.toFixed(1) : ''}</td><td>${m.plannedEta !== null ? this.clock(m.plannedEta) : ''}</td><td>${actual}</td></tr>`;
@@ -1214,7 +1217,7 @@ export class Chart {
       const offText = off < 25 ? 'on the track' : `${off < 300 ? `${Math.round(off / 5) * 5} m` : `${metresToNm(off).toFixed(2)} nm`} to ${st.fix.crossTrack > 0 ? 'starboard' : 'port'} of track`;
       const pace = st.behind === null ? '' : Math.abs(st.behind) < 30 ? 'on plan' : `${minutes(st.behind)} ${st.behind > 0 ? 'behind plan' : 'ahead of plan'}`;
       live = `
-        <div class="big"><span>Next</span><b>${st.next.name}</b></div>
+        <div class="big"><span>Next</span><b>${esc(st.next.name)}</b></div>
         <div class="pair"><span>Bearing</span><b>${pad3(st.fix.bearing)}°</b><span>Distance</span><b>${metresToNm(st.fix.toGo).toFixed(2)} nm</b></div>
         <div class="pair"><span>Track</span><b>${offText}</b></div>
         <div class="pair"><span>Plan</span><b class="${st.behind !== null && st.behind > 60 ? 'late' : st.behind !== null && st.behind < -60 ? 'early' : ''}">${pace}</b>
@@ -1245,7 +1248,7 @@ export class Chart {
         const cpa = a.cpa < 1000 ? `${Math.round(a.cpa / 10) * 10} m` : `${metresToNm(a.cpa).toFixed(1)} nm`;
         // A target already past its closest point is opening: nothing to wait for.
         const when = a.tcpa < 20 ? (danger ? 'now' : 'opening') : a.tcpa >= 599 ? '10+ min' : `${Math.max(1, Math.round(a.tcpa / 60))} min`;
-        return `<tr class="${danger ? 'next' : ''}"><td class="name">${v.name}</td><td>${metresToNm(a.range).toFixed(2)} nm</td><td>${pad3(a.bearing)}°</td>
+        return `<tr class="${danger ? 'next' : ''}"><td class="name">${esc(v.name)}</td><td>${metresToNm(a.range).toFixed(2)} nm</td><td>${pad3(a.bearing)}°</td>
           <td>${(v.sog / KT).toFixed(0)} kt</td><td class="${danger ? 'late' : ''}">${cpa}</td><td>${when}</td></tr>`;
       }).join('');
       traffic = `<section class="traffic"><h3>Traffic</h3></section>

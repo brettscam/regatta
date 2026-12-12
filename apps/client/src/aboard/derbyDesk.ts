@@ -122,7 +122,7 @@ export class DerbyDesk {
       }
       if (!this.told.has(call.id) && this.call?.id !== call.id) {
         this.told.add(call.id);
-        this.ctx.heard(from, `calls a fishing tournament: ${formatWords(call, this.table).toLowerCase()}. ${e < 0 ? `Lines in in ${Math.ceil(-e / 60)} min` : 'Lines are in'}. Shift+L to join`);
+        this.ctx.heard(from, `calls a fishing tournament: ${formatWords(call, this.table).toLowerCase()}. ${e < 0 ? `Lines in in ${Math.ceil(-e / 60)} min` : 'Lines are in'}. Shift+L to join`, 'human');
       }
     };
     for (const b of this.ctx.company()) {

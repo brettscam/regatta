@@ -83,6 +83,10 @@ export class VoiceMesh implements Voice {
   private ticker: ReturnType<typeof setInterval> | null = null;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
+  /** Boats this player does not want to hear. Their voices arrive and are not played. */
+  private readonly muted = new Set<string>();
+  /** The microphone's own level meter, made the first time it is asked for. It is connected to nothing that sounds. */
+  private meter: { track: MediaStreamTrack; source: MediaStreamAudioSourceNode; node: AnalyserNode; data: Uint8Array<ArrayBuffer> } | null = null;
   /** For measuring: signalling messages sent and heard since the page opened, by kind. */
   readonly counts = { sent: {} as Record<string, number>, heard: {} as Record<string, number> };
 
@@ -127,6 +131,44 @@ export class VoiceMesh implements Voice {
     const company = this.host?.company() ?? [];
     const raising = this.on ? unraised(company, (p) => this.links.get(p)?.pc.connectionState === 'connected').length : 0;
     return { on: this.on, transmitting: this.transmitting, mic: this.mic, linked, raising, crowded: this.crowded };
+  }
+
+  level(): number {
+    const track = this.track;
+    if (!track || !this.transmitting) return 0;
+    if (this.meter?.track !== track) {
+      this.dropMeter();
+      const audio = this.host?.audio();
+      if (!audio) return 0;
+      try {
+        const source = audio.ctx.createMediaStreamSource(new MediaStream([track]));
+        const node = audio.ctx.createAnalyser();
+        node.fftSize = 256;
+        source.connect(node);
+        this.meter = { track, source, node, data: new Uint8Array(new ArrayBuffer(node.fftSize)) };
+      } catch {
+        return 0;
+      }
+    }
+    const { node, data } = this.meter!;
+    node.getByteTimeDomainData(data);
+    let peak = 0;
+    for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i] - 128));
+    return peak / 128;
+  }
+
+  mute(peer: string, muted: boolean): void {
+    if (muted) this.muted.add(peer);
+    else this.muted.delete(peer);
+    const link = this.links.get(peer);
+    if (link?.gate) link.gate.gain.setTargetAtTime(link.keyed && !muted ? 1 : 0, link.gate.context.currentTime, 0.012);
+  }
+
+  private dropMeter(): void {
+    try {
+      this.meter?.source.disconnect();
+    } catch { /* already gone */ }
+    this.meter = null;
   }
 
   close(): void {
@@ -204,6 +246,7 @@ export class VoiceMesh implements Voice {
 
   private dropMic(): void {
     this.unkey();
+    this.dropMeter();
     const track = this.track;
     this.track = null;
     if (track) {
@@ -459,7 +502,7 @@ export class VoiceMesh implements Voice {
     if (link.keyed === on) return;
     link.keyed = on;
     this.attach(link);
-    if (link.gate) link.gate.gain.setTargetAtTime(on ? 1 : 0, link.gate.context.currentTime, 0.012);
+    if (link.gate) link.gate.gain.setTargetAtTime(on && !this.muted.has(link.peer) ? 1 : 0, link.gate.context.currentTime, 0.012);
     this.host?.talking(link.peer, on);
   }
 
@@ -476,7 +519,7 @@ export class VoiceMesh implements Voice {
     link.element = element;
     link.source = audio.ctx.createMediaStreamSource(link.stream);
     link.gate = audio.ctx.createGain();
-    link.gate.gain.value = link.keyed ? 1 : 0;
+    link.gate.gain.value = link.keyed && !this.muted.has(link.peer) ? 1 : 0;
     link.source.connect(link.gate).connect(audio.input);
   }
 

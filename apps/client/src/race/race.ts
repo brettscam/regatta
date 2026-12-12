@@ -9,6 +9,7 @@ import type { Wave } from '../scene/waves';
 import type { TrafficVessel } from '../scene/traffic';
 import type { Passage } from '../ui/passage';
 import { CLOSES_AFTER, addEvent, eventWater, gunTime, inText, isOpen, nextEvent, readEvent, sharedEvent, whenText } from './events';
+import { cleanName } from '../aboard/radioRules';
 import { MAX_PACE, drawEntrants, readMix, readPace, type Mix } from './cast';
 import { PaceBoat } from './pace';
 import { remainingBy, separate, startBerths } from './sailor';
@@ -88,9 +89,10 @@ export function readCall(v: unknown): RaceCall | null {
   const marks: RaceMark[] = [];
   for (const m of c.marks as Array<Record<string, unknown>>) {
     if (!m || typeof m.name !== 'string' || !finite(m.x) || !finite(m.y) || Math.abs(m.x) > 40000 || Math.abs(m.y) > 40000) return null;
-    marks.push({ name: m.name.slice(0, 28), x: Math.round(m.x), y: Math.round(m.y) });
+    marks.push({ name: cleanName(m.name, 28), x: Math.round(m.x), y: Math.round(m.y) });
   }
-  const call: RaceCall = { id: c.id, name: c.name.slice(0, 60), marks, gun: c.gun, host: typeof c.host === 'string' ? c.host.slice(0, 24) : 'Someone', pace: readPace(c.pace) };
+  // Names are another page's word, and some of them are shown in markup (the chart's route table, the pilot's line).
+  const call: RaceCall = { id: c.id, name: cleanName(c.name, 60), marks, gun: c.gun, host: cleanName(c.host) || 'Someone', pace: readPace(c.pace) };
   if (call.pace > 0 && typeof c.mix === 'string') call.mix = readMix(c.mix);
   if (typeof c.cls === 'string' && CLASS_ID.test(c.cls)) call.cls = c.cls;
   return call;

@@ -166,7 +166,9 @@ export class Hud {
 
   /** The point of sail and the tack, in words. */
   setSail(point: string, tack: string, gust = ''): void {
-    const html = `<b>${point}</b>${tack}${gust ? ` · <span class="gust">${gust}</span>` : ''}`;
+    // What she is doing can carry a name from another page (a place, a boat taking her wind): text, not markup.
+    const esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+    const html = `<b>${esc(point)}</b>${esc(tack)}${gust ? ` · <span class="gust">${esc(gust)}</span>` : ''}`;
     if (this.sailLine.dataset.html === html) return;
     this.sailLine.innerHTML = html;
     this.sailLine.dataset.html = html;
@@ -246,9 +248,12 @@ export class Hud {
 
   /** Show the tag at the pointer with a part's name and the one number that matters. */
   showTag(x: number, y: number, label: string, value: string): void {
-    const html = `${label}<b>${value}</b>`;
+    // The pilot's tag can name a mark from a race another player called: text, never markup.
+    const html = `${label}\u0000${value}`;
     if (this.tag.dataset.html !== html) {
-      this.tag.innerHTML = html;
+      const b = document.createElement('b');
+      b.textContent = value;
+      this.tag.replaceChildren(label, b);
       this.tag.dataset.html = html;
     }
     const w = this.tag.offsetWidth;

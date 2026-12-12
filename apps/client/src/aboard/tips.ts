@@ -112,8 +112,8 @@ export class Tips implements Feature {
 
     // The radio's words come through `heard`. Listening in here is how a ferry's call is noticed, without the radio knowing.
     const heard = ctx.heard;
-    ctx.heard = (from, text) => {
-      heard(from, text);
+    ctx.heard = (from, text, kind) => {
+      heard(from, text, kind);
       if (!ctx.stage.traffic.vessels.some((v) => v.name === from)) return;
       this.trafficCalls++;
       this.callAt = performance.now();
