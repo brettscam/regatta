@@ -1,6 +1,9 @@
 import { myAvatar } from '../boat/avatar';
 import type { YardBoat } from '../boat/yard';
-import { alone, platform, room as askRoom, type RoomPeer } from '../net/platform';
+import { HUMAN } from '../company/human';
+import { listNames, tally, type WaterTally } from '../company/sighting';
+import type { Lookout } from '../net/lookout';
+import { alone } from '../net/platform';
 import { eventWater, inText, nextEvent, whenText } from '../race/events';
 import type { CourseAbout } from '../world/loadCourse';
 import { figurePreview } from './figurePreview';
@@ -42,6 +45,12 @@ export interface HomeOptions {
   onCastOff(choice: Choice): void;
   /** Open a tab of the board. */
   onBoard(tab: 'roadmap' | 'news' | 'keys' | 'profile'): void;
+  /** Who is out, on every water. */
+  lookout: Lookout;
+  /** True when the water and the start are already decided, by a link or by a race fixed for tonight: no other water is suggested then, and no start beside the fleet. */
+  fixed: boolean;
+  /** Cast off on another water, beside the boats out there. */
+  onJoinFleet(water: string): void;
   /** Other ways to play. None today. */
   modes?: HomeMode[];
 }
@@ -57,18 +66,17 @@ export function openHome(opts: HomeOptions): () => void {
   document.body.appendChild(el);
   document.body.classList.add('at-home');
 
-  /** Boats out on each water, by course id, as far as this page can tell. */
-  const out = new Map<string, number>();
-  let counted = false;
-  let unhear: () => void = () => {};
   let closed = false;
-
+  const ids = opts.waters.map((w) => w.id);
   const waterName = (id: string): string => opts.waters.find((w) => w.id === id)?.name ?? 'the water';
+  /** The other players out, water by water, busiest first. */
+  const out = (): WaterTally[] => tally(opts.lookout.sightings(), ids);
+  const who = (t: WaterTally): string => listNames(t.names, 3, t.boats);
   const boatsLine = (): string => {
-    if (!counted) return '';
-    const here = [...out].filter(([, n]) => n > 0);
-    if (!here.length) return `Nobody else is out on ${esc(waterName(opts.choice.water))} just now.`;
-    return `${here.map(([id, n]) => `<b>${n} ${n === 1 ? 'boat' : 'boats'}</b> out on ${esc(waterName(id))}`).join(', ')} now.`;
+    if (!opts.lookout.heard) return '';
+    const here = out();
+    if (!here.length) return alone() ? '' : `Nobody else is out on ${esc(waterName(opts.choice.water))} just now.`;
+    return `${here.map((t) => `<b class="human" style="color:${HUMAN.colour}">${HUMAN.icon} ${t.boats} ${t.boats === 1 ? 'boat' : 'boats'}</b> out on ${esc(waterName(t.water))}${who(t) ? `: ${esc(who(t))}` : ''}`).join('. ')}.`;
   };
   const raceLine = (): string => {
     const event = alone() ? null : nextEvent(null);
@@ -82,6 +90,24 @@ export function openHome(opts: HomeOptions): () => void {
     const spot = opts.spots.find((s) => s.id === c.spot);
     const portrait = figurePreview()?.portrait(myAvatar()) ?? '';
     const now = [boatsLine(), raceLine()].filter(Boolean).join(' ');
+    // With other players out the main button takes her to them: beside them on her own water, or on the busiest
+    // water if hers is empty. Her usual start is one link away. A race fixed for tonight, or a link, decides instead.
+    const all = opts.fixed ? [] : out();
+    const here = all.find((t) => t.water === c.water);
+    const away = here ? undefined : all[0];
+    const usual = `${esc(c.name)} from ${esc(spot?.name ?? 'the start')}, ${esc(waterName(c.water))}`;
+    const other = '<button type="button" class="link" data-act="sail">Somewhere else, or another boat</button>';
+    const go = !opts.returning
+      ? `<button type="button" class="primary" data-act="sail">Go sailing</button>
+        <p>Choose your water and your boat. A first lesson is there if you want one.${all.length ? ` ${esc(who(all[0]) || 'Someone')} ${all[0].boats === 1 ? 'is' : 'are'} out on ${esc(waterName(all[0].water))} now: you can start beside ${all[0].boats === 1 ? 'her' : 'them'}.` : ''}</p>`
+      : here
+        ? `<button type="button" class="primary fleet" data-act="fleet">${HUMAN.icon} Join the fleet</button>
+        <p>${esc(c.name)} starts beside ${esc(who(here) || (here.boats === 1 ? 'the boat that is out' : 'the boats that are out'))} on ${esc(waterName(c.water))}. <button type="button" class="link" data-act="castoff">Start from ${esc(spot?.name ?? 'the usual place')} instead</button> · ${other}</p>`
+        : away
+          ? `<button type="button" class="primary fleet" data-act="fleet-away" data-water="${esc(away.water)}">${HUMAN.icon} Join the fleet on ${esc(waterName(away.water))}</button>
+        <p>${esc(who(away) || (away.boats === 1 ? 'One boat' : `${away.boats} boats`))} ${away.boats === 1 ? 'is' : 'are'} out there now, and ${esc(c.name)} starts beside ${away.boats === 1 ? 'her' : 'them'}. <button type="button" class="link" data-act="castoff">Cast off alone: ${usual}</button> · ${other}</p>`
+          : `<button type="button" class="primary" data-act="castoff">Cast off</button>
+        <p>${usual}. ${other}</p>`;
     const modes = (opts.modes ?? []).map((m) => `<button type="button" class="home-mode" data-mode="${esc(m.id)}"><b>${esc(m.title)}</b><span>${esc(m.say)}</span></button>`).join('');
     el.innerHTML = `
       <header><h1>Regatta</h1><p>Sail a real day on real water. The wind and the tide are as they were, and anyone else out is out there with you.</p></header>
@@ -90,8 +116,7 @@ export function openHome(opts: HomeOptions): () => void {
         <span><b>${esc(skipper || 'Skipper')}</b><span>${esc(c.name)} · ${esc(spec?.name ?? '')}</span><i>${skipper ? 'Change your figure' : 'Choose a name and build your figure'}</i></span>
       </button>
       <div class="home-go">
-        <button type="button" class="primary" data-act="${opts.returning ? 'castoff' : 'sail'}">${opts.returning ? 'Cast off' : 'Go sailing'}</button>
-        ${opts.returning ? `<p>${esc(c.name)} from ${esc(spot?.name ?? 'the start')}, ${esc(waterName(c.water))}. <button type="button" class="link" data-act="sail">Somewhere else, or another boat</button></p>` : '<p>Choose your water and your boat. A first lesson is there if you want one.</p>'}
+        ${go}
         ${modes}
       </div>
       ${now ? `<p class="home-now">${now}</p>` : ''}
@@ -101,7 +126,7 @@ export function openHome(opts: HomeOptions): () => void {
   const close = (): void => {
     if (closed) return;
     closed = true;
-    unhear();
+    unwatch();
     clearInterval(tick);
     window.removeEventListener(PROFILE_CHANGED, render);
     window.removeEventListener('keydown', onKey);
@@ -118,9 +143,12 @@ export function openHome(opts: HomeOptions): () => void {
     else if (d.act === 'sail') {
       close();
       opts.onSail();
-    } else if (d.act === 'castoff') {
+    } else if (d.act === 'castoff' || d.act === 'fleet') {
       close();
-      opts.onCastOff({ ...opts.choice, skipper: savedSkipper() || opts.choice.skipper });
+      opts.onCastOff({ ...opts.choice, fleet: d.act === 'fleet', skipper: savedSkipper() || opts.choice.skipper });
+    } else if (d.act === 'fleet-away' && d.water) {
+      close();
+      opts.onJoinFleet(d.water);
     } else if (d.mode) {
       const mode = opts.modes?.find((m) => m.id === d.mode);
       if (!mode) return;
@@ -139,26 +167,10 @@ export function openHome(opts: HomeOptions): () => void {
   // The countdown to a race moves on.
   const tick = setInterval(render, 30000);
 
-  // Who is out. The shared page has one room for every water. The website has one for each, and only the one for
-  // the water showing is open, so that is the only one counted.
-  const count = (peers: readonly RoomPeer[]): void => {
-    out.clear();
-    for (const p of peers) {
-      if (p.sameTab || p.kind !== 'viewer' || typeof p.presence?.x !== 'number') continue;
-      const cs = typeof p.presence.cs === 'string' ? p.presence.cs : 'sf-bay';
-      if (!opts.waters.some((w) => w.id === cs)) continue;
-      if (platform() === 'web' && cs !== opts.choice.water) continue;
-      out.set(cs, (out.get(cs) ?? 0) + 1);
-    }
-    counted = true;
-    render();
-  };
-  void askRoom(opts.choice.water).then((room) => {
-    if (!room || closed) return;
-    unhear = room.onPeers((change) => count(change.peers), () => {});
-    // Give the boats already out a moment to be heard before saying nobody is.
-    setTimeout(() => { if (!closed) count(room.peers()); }, 2500);
-  }).catch(() => {});
+  // Who is out, on every water: the roll call through the lookout. On the website the room of the water showing
+  // is opened as well, so that a start beside its boats knows exactly where they are.
+  opts.lookout.watch(opts.choice.water);
+  const unwatch = opts.lookout.onChange(render);
 
   opts.show(opts.choice);
   render();

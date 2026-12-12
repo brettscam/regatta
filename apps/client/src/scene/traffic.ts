@@ -21,6 +21,8 @@ export interface TrafficVessel {
   beam: number;
   /** How she names herself on the radio, when it is not simply her name: "the tanker Cape Lookout". */
   sign?: string;
+  /** Set on a real player's boat, and on nothing else: what her skipper is called. The chart marks her as a person by it. */
+  human?: string;
 }
 
 export interface TrafficRoute {

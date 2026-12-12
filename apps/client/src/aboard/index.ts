@@ -1,6 +1,7 @@
 import { BadAir } from './badair';
 import { ClubBanter } from './banter';
 import { CheatStrip } from './cheat';
+import { Company } from './company';
 import { Contact } from './contact';
 import { Dive } from './dive';
 import { Dockside } from './dock';
@@ -55,6 +56,8 @@ export function createFeatures(ctx: AboardContext): Feature[] {
     new Engine(ctx),
     new Tow(ctx),
     new FlowView(ctx),
+    // The other people on the water. Ahead of the guide, which it borrows: Shift+G is its key and plain G the guide's.
+    new Company(ctx),
     new Guide(ctx),
     new CheatStrip(ctx),
     new Radio(ctx),

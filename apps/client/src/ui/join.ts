@@ -7,6 +7,9 @@ import type { CourseAbout } from '../world/loadCourse';
 import { inText, nextEvent, whenText } from '../race/events';
 import { TENDERS, carries, saveTender, savedTender, tenderFor } from '../aboard/tenders'; // tender
 import { graphics, type QualityChoice } from '../scene/quality';
+import { HUMAN } from '../company/human';
+import { listNames, tally } from '../company/sighting';
+import type { Lookout } from '../net/lookout';
 
 export interface StartSpot {
   id: string;
@@ -43,6 +46,11 @@ export interface Choice {
   /** Which water: a course id. */
   water: string;
   spot: string;
+  /**
+   * Start beside the other players out on this water, if there is clear water by them (`company/startBeside.ts`).
+   * `spot` is then where she starts if there is not. Never remembered: it is offered afresh each time, when someone is out.
+   */
+  fleet?: boolean;
   time: string;
   /** How hard it blows against the record: lighter, as it was, or heavy. Left out means as it was. */
   weather?: Weather;
@@ -68,6 +76,10 @@ export interface JoinOptions extends WaterView {
   lineup: LineupEntry[];
   boats: Record<string, YardBoat>;
   initial: Choice;
+  /** Who is out, on every water. Without one, nothing is said of other boats and no start beside them is offered. */
+  lookout?: Lookout;
+  /** False when something else decides where she starts, a race fixed for tonight for instance: the start beside the fleet is then offered but not chosen for her. */
+  fleetFirst?: boolean;
   /** Another water was picked: load it, put it behind the panel, and say what starts and times it has. */
   onWater(id: string): Promise<WaterView>;
   /** The choice changed, or the step did: show it behind the panel. */
@@ -95,10 +107,16 @@ export class JoinFlow {
   private loading: string | null = null;
   /** True once the player has picked a boat here: a water's suggestion no longer changes it. */
   private boatPicked = false;
+  /** Whether she starts beside the fleet, once the player has said so either way. Until then: yes when anyone is out. */
+  private fleetPicked: boolean | null = null;
+  private readonly unwatch: () => void;
 
   constructor(private readonly opts: JoinOptions) {
     this.water = opts;
     this.choice = { ...opts.initial };
+    opts.lookout?.watch(this.choice.water);
+    // Someone casting off or leaving changes what is offered on the first step.
+    this.unwatch = opts.lookout?.onChange(() => { if (this.step === 0 && !this.loading && !this.el.hidden) this.render(); }) ?? (() => {});
     this.named = this.choice.name !== '' && this.choice.name !== this.defaultName(this.choice.boat);
     if (!this.choice.name) this.choice.name = this.defaultName(this.choice.boat);
     this.el.hidden = false;
@@ -139,8 +157,11 @@ export class JoinFlow {
     if (d.act === 'back') return this.go(-1);
     if (d.water) return void this.changeWater(d.water);
     if (d.step) { this.step = Number(d.step); }
-    else if (d.spot) this.choice.spot = d.spot;
-    else if (d.time) this.choice.time = d.time;
+    else if (d.fleet) this.fleetPicked = true;
+    else if (d.spot) {
+      this.choice.spot = d.spot;
+      this.fleetPicked = false;
+    } else if (d.time) this.choice.time = d.time;
     else if (d.weather) this.choice.weather = d.weather as Weather;
     else if (d.gfx) graphics.choose(d.gfx as QualityChoice);
     else if (d.tutorial) this.choice.tutorial = d.tutorial === '1';
@@ -165,6 +186,8 @@ export class JoinFlow {
       const water = await this.opts.onWater(id);
       this.water = water;
       this.choice.water = id;
+      this.fleetPicked = null;
+      this.opts.lookout?.watch(id);
       // The time of day this water is best met at, and its first start.
       this.choice.time = (water.times.find((t) => t.default) ?? water.times.find((t) => t.id === 'afternoon') ?? water.times[0]).id;
       this.choice.spot = water.spots[0].id;
@@ -186,6 +209,7 @@ export class JoinFlow {
   private go(by: number): void {
     if (this.loading) return;
     if (this.step + by >= STEPS.length) {
+      this.choice.fleet = this.withFleet();
       this.close();
       this.opts.onCastOff({ ...this.choice, skipper: this.choice.skipper.trim(), name: this.choice.name.trim() || this.defaultName(this.choice.boat) });
       return;
@@ -197,9 +221,23 @@ export class JoinFlow {
 
   close(): void {
     this.el.hidden = true;
+    this.unwatch();
     this.el.removeEventListener('click', this.onClick);
     this.el.removeEventListener('input', this.onInput);
     window.removeEventListener('keydown', this.onKey);
+  }
+
+  // ---- who is out ---------------------------------------------------------------------------------
+
+  /** The names of the other players out on a water now. Empty when nobody is, or when this copy cannot tell. */
+  private out(water: string): { boats: number; names: string[] } {
+    const t = this.opts.lookout ? tally(this.opts.lookout.sightings(water), [water])[0] : undefined;
+    return t ?? { boats: 0, names: [] };
+  }
+
+  /** True when she will be started beside the fleet: someone is out on this water, and she has not chosen a start of her own. */
+  private withFleet(): boolean {
+    return this.out(this.choice.water).boats > 0 && (this.fleetPicked ?? this.opts.fleetFirst !== false);
   }
 
   // ---- the three steps --------------------------------------------------------------------------
@@ -208,17 +246,28 @@ export class JoinFlow {
     const w = this.water.world;
     const waters = this.opts.waters.length < 2 ? '' : `<div class="when waters" role="group" aria-label="Water to sail">${this.opts.waters.map((c) => {
       const on = c.id === (this.loading ?? this.choice.water);
-      return `<button type="button" class="chip" data-water="${c.id}" aria-pressed="${on}" title="${esc(c.say)}"><b>${esc(c.name)}</b>${esc(this.loading === c.id ? 'Fetching the chart' : c.where)}</button>`;
+      // How many other players are out there now, behind the players' star.
+      const n = this.out(c.id).boats;
+      const live = n ? `<i class="out" style="color:${HUMAN.colour}">${HUMAN.icon} ${n} out now</i>` : '';
+      return `<button type="button" class="chip" data-water="${c.id}" aria-pressed="${on}" title="${esc(c.say)}"><b>${esc(c.name)}</b>${esc(this.loading === c.id ? 'Fetching the chart' : c.where)}${live}</button>`;
     }).join('')}</div>`;
     // A water whose record is partly worked out by rule says so here, before anyone casts off.
     const told = this.opts.waters.find((c) => c.id === this.choice.water)?.data;
     const sources = told && !this.loading ? `<p class="sources">${esc(told)}</p>` : '';
+    // Other players out on this water: a start beside them comes first, and is the one chosen unless she picks another.
+    const here = this.loading ? { boats: 0, names: [] } : this.out(this.choice.water);
+    const beside = this.withFleet() && !this.loading;
+    const fallback = this.water.spots.find((sp) => sp.id === this.choice.spot) ?? this.water.spots[0];
+    const fleet = here.boats ? `<button type="button" class="card fleet" data-fleet="1" aria-pressed="${beside}" style="--human:${HUMAN.colour}">
+        <b>${HUMAN.icon} Join the fleet</b><span class="sub">Beside ${esc(listNames(here.names, 3, here.boats) || (here.boats === 1 ? 'the boat that is out' : `the ${here.boats} boats that are out`))}</span>
+        <span class="say">Start a few hundred metres astern of the ${here.boats === 1 ? 'boat' : 'boats'} already out, sailing the same way, with a line on the water leading to ${here.boats === 1 ? 'her' : 'them'}. You join their time of day and their wind.</span>
+        <span class="now">If there is no clear water beside them, you start from ${esc(fallback.name)}</span></button>` : '';
     const cards = this.water.spots.map((s) => {
       const wind = w.wind(s.x, s.y, 0);
       const c = w.current(s.x, s.y, 0);
       const drift = Math.hypot(c.x, c.y) / KT;
       const stream = drift < 0.15 ? 'slack water' : `${drift.toFixed(1)} kt of stream setting ${deg3(Math.atan2(c.x, c.y))}°`;
-      return `<button type="button" class="card" data-spot="${s.id}" aria-pressed="${s.id === this.choice.spot}">
+      return `<button type="button" class="card" data-spot="${s.id}" aria-pressed="${!beside && s.id === this.choice.spot}">
         <b>${esc(s.name)}</b><span class="sub">${esc(s.where)}</span>
         <span class="say">${esc(s.teaches)}</span>
         <span class="now">${(wind.speed / KT).toFixed(0)} kt from ${deg3(wind.dir)}° · ${stream}</span></button>`;
@@ -243,6 +292,7 @@ export class JoinFlow {
     return `${race}<h2>Where do you want to sail?</h2>
       ${waters}
       ${sources}
+      ${fleet ? `<div class="cards">${fleet}</div>` : ''}
       <div class="when" role="group" aria-label="Time to cast off">${when}</div>
       <p class="soon">${esc(picked?.say ?? '')}. The wind and tide then follow the real day.</p>
       <div class="when weather" role="group" aria-label="How hard it blows"><span class="k">Wind</span>${weather}</div>

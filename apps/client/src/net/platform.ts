@@ -2,6 +2,7 @@
  * Where this page is running, and the three things the game asks its host for. This is the only place that asks.
  *
  * - `room`: who else has the game open now, and what each of them says about their boat (shared water, hails, races)
+ * - `roll`: who is out on every water, for the join screen. On claude.ai that is the room again; the website keeps a small one of its own
  * - `db`: a small document store with a row per person (votes, feedback, logbooks)
  * - `user`: who this person is, and other people's names
  *
@@ -41,6 +42,37 @@ export interface Room {
    * it has already heard. The website's room says so. A room that does not is taken as before.
    */
   readonly stamped?: boolean;
+}
+
+// ---- roll: who is out, on every water --------------------------------------------------------------
+
+/** One boat on the roll call, as her page reported her. Another page's word: read it with `readSighting`. */
+export interface RollEntry {
+  peer: string;
+  presence: Readonly<Record<string, unknown>>;
+  /** This page's clock, in milliseconds, when she was last heard to change. */
+  updatedAt: number;
+}
+
+/**
+ * The roll call: every boat sailing now, whatever water she is on. The join screen reads it to say who is out
+ * before a water is chosen, and a boat that is sailing reports to it.
+ */
+export interface Roll {
+  /** The boats out now, this page's own left out. */
+  boats(): readonly RollEntry[];
+  /**
+   * Say where this page's boat is, with the same short keys she sends on the water. Call it as often as you like:
+   * the roll passes on only what it needs to, seldom. A page that stops calling is taken off the roll.
+   */
+  report(entry: Record<string, unknown>): void;
+  /** Called when the roll may have changed. Returns the way to stop listening. */
+  onChange(handler: () => void): () => void;
+  /**
+   * True where a boat is on the roll only while her page is there and sailing. Where it is false a boat that has
+   * stopped reporting stays listed, and the reader has to judge her by how long ago she was heard.
+   */
+  readonly lasting: boolean;
 }
 
 // ---- voice: the radio, on the website only --------------------------------------------------------
@@ -210,6 +242,38 @@ export async function room(area = 'sf-bay'): Promise<Room | null> {
   const use = claudeUse();
   if (use) return (await use('room')) as Room | null;
   return web ? (await web()).room(area) : null;
+}
+
+/**
+ * The roll call over claude.ai's one room: every boat is in it already, whatever her water, so there is nothing to
+ * report and nothing more to connect. A boat is heard to change when her own clock moves on.
+ */
+function rollOver(room: Room): Roll {
+  const seen = new Map<string, { t: unknown; at: number }>();
+  const boats = (): RollEntry[] => {
+    const now = Date.now();
+    const out: RollEntry[] = [];
+    const here = new Set<string>();
+    for (const p of room.peers()) {
+      if (p.sameTab || p.kind !== 'viewer' || typeof p.presence?.x !== 'number') continue;
+      here.add(p.peer);
+      const was = seen.get(p.peer);
+      if (!was || was.t !== p.presence.t) seen.set(p.peer, { t: p.presence.t, at: now });
+      out.push({ peer: p.peer, presence: p.presence, updatedAt: seen.get(p.peer)!.at });
+    }
+    for (const peer of seen.keys()) if (!here.has(peer)) seen.delete(peer);
+    return out;
+  };
+  return { lasting: false, boats, report: () => {}, onChange: (handler) => room.onPeers(() => handler(), () => {}) };
+}
+
+let claudeRoll: Promise<Roll | null> | null = null;
+
+/** Who is out on every water. Null where there is nothing behind the game. */
+export async function roll(): Promise<Roll | null> {
+  const use = claudeUse();
+  if (use) return (claudeRoll ??= use('room').then((r) => (r ? rollOver(r as Room) : null)));
+  return web ? (await web()).roll() : null;
 }
 
 export async function db(): Promise<Db | null> {

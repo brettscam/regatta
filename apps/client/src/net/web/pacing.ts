@@ -43,3 +43,23 @@ export function pressing(before: Readonly<Record<string, unknown>>, after: Reado
   }
   return false;
 }
+
+// ---- the roll call: who is out on every water (`roll.ts`) ------------------------------------------
+
+/** A boat says where she is on the roll call this often while few are out. */
+export const LOBBY_STEADY = 30000;
+/** And never less often than this, so the join screen's picture is at most ten minutes old. That holds the budget up to 34 pages. */
+export const LOBBY_SLOWEST = 600000;
+/** Messages a second the roll call may cost the whole project, every water together. */
+export const LOBBY_BUDGET = 2;
+
+/**
+ * Milliseconds between one boat's reports to the roll call. A report is delivered to every other page on it, sailing
+ * or still on the join screen, so n pages cost up to n x n messages each time everyone reports once: the more there
+ * are, the less often each speaks.
+ * @param pages how many pages are on the roll call, this one included
+ */
+export function lobbyGap(pages: number): number {
+  const n = Math.max(1, pages);
+  return Math.max(LOBBY_STEADY, Math.min(LOBBY_SLOWEST, Math.ceil((n * n * 1000) / LOBBY_BUDGET)));
+}
