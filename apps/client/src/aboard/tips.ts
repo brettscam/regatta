@@ -1,10 +1,12 @@
 import { KT, R2D, wrapPi } from '@slack-tide/sim';
 import releasesJson from '../data/releases.json';
+import { iconForCaps, iconForTip } from '../data/keyIcons';
 import { ALL_KEYS } from '../data/keys';
 import { alone, onWeb } from '../net/platform';
+import { icon } from '../ui/icons';
 import { rankOf } from '../xp/score';
 import type { AboardContext, Feature } from './feature';
-import { TIP_SECONDS, TIP_STORE, TipPicker, busy, emptySnap, readMemory, tipText, unread, whatsNew, writeMemory, type Snap, type Tip, type TipIcon } from './tipRules';
+import { TIP_SECONDS, TIP_STORE, TipPicker, busy, emptySnap, readMemory, tipText, unread, whatsNew, writeMemory, type Snap, type Tip } from './tipRules';
 import { TIPS } from './tipTable';
 import { VhfLight } from './vhfLight';
 
@@ -14,27 +16,6 @@ const notes = (releasesJson as { notes: Array<{ id: string; title: string }> }).
 const SEEN_NOTE = 'regatta.seen';
 /** How often the game is looked at, real seconds. */
 const TICK = 0.5;
-
-/** Small line drawings, 24 by 24, drawn in the text colour. */
-const ICONS: Record<TipIcon, string> = {
-  helm: '<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22M4.9 4.9l2.5 2.5M16.6 16.6l2.5 2.5M19.1 4.9l-2.5 2.5M7.4 16.6l-2.5 2.5"/>',
-  sail: '<path d="M11 3v15M11 3c4 4 6.5 8.5 7.5 14H11M9 6c-2 3.5-3.5 7-4 11h4M3 20.5h18"/>',
-  keys: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h1M10 10h1M14 10h1M18 10h.5M7 14h10"/>',
-  boats: '<path d="M7 4v9M7 4c2.5 2.5 4 5.5 4.5 9H7M3 16h9l-1.5 3h-6zM17 8v6M17 8c1.6 1.6 2.6 3.6 3 6h-3M13.5 16.5H21L20 19h-5.5z"/>',
-  radio: '<rect x="7" y="8" width="10" height="13" rx="2"/><path d="M9.5 8V3M10 12h4M10 15.5h4M13.5 4.5c1.6.4 2.8 1.5 3.3 3M15 2c2.6.7 4.5 2.5 5.2 5"/>',
-  flag: '<path d="M5 21V3M5 4h13l-3 4.5 3 4.5H5"/>',
-  anchor: '<circle cx="12" cy="5" r="2"/><path d="M12 7v14M8 11h8M4 14c.5 4 3.5 7 8 7s7.5-3 8-7M4 14l-1.5 2M4 14l2.3 1.2M20 14l1.5 2M20 14l-2.3 1.2"/>',
-  shore: '<path d="M2 19c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0l2 .5M4 15l5-8 3.5 5 2.5-3 5 6"/><circle cx="17" cy="5.5" r="1.5"/>',
-  moon: '<path d="M19 14.5A8 8 0 0 1 9.5 5 8 8 0 1 0 19 14.5zM16 4v3M14.5 5.5h3"/>',
-  fish: '<path d="M3 12c3-4 7-5.5 11-4.5 2.5.6 4.5 2.3 6 4.5-1.5 2.2-3.5 3.9-6 4.5-4 1-8-.5-11-4.5zM3 12l-1-3M3 12l-1 3M16 11h.01"/>',
-  engine: '<circle cx="12" cy="12" r="2"/><path d="M12 10c-2-3-1.5-6 1-7 2 2 1.5 5-1 7zM13.7 13c3.6-.2 5.9 1.7 5.5 4.4-2.7.7-5-1.2-5.5-4.4zM10.3 13c-1.6 3.2-4.4 4.3-6.5 2.6.7-2.7 3.5-3.7 6.5-2.6z"/>',
-  tow: '<path d="M3 15h7l-1.5 4h-4zM6.5 15V8M6.5 8c1.8 1.6 2.8 3.9 3 7M10 16c3-2 6-2 9-1M19 12l2.5 3-3.5 1.5M2 21.5c2-1 4-1 6 0s4 1 6 0 4-1 6 0"/>',
-  chart: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14M6 13l2-2M11 10l2 1M17 9.5l1.5-1.5"/>',
-  wind: '<path d="M3 8h10a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 1-2.5 2.5M3 16h8a2.5 2.5 0 1 1-2.5 2.5"/>',
-  star: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1L3.2 9.4l6.1-.8z"/>',
-  news: '<rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
-  kayak: '<path d="M2 15c4 3 16 3 20 0-4-1.5-16-1.5-20 0zM12 13.5V9M9.5 10.5a2.5 2.5 0 0 1 5 0M5 6l14 9M4 5l2 2M18 14l2 2"/>',
-};
 
 function saved(key: string): string {
   try {
@@ -216,9 +197,8 @@ export class Tips implements Feature {
 
   private draw(tip: Tip): void {
     const head = document.createElement('header');
-    if (tip.icon) {
-      head.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[tip.icon]}</svg>`);
-    }
+    // The drawing its key has on the strip and the Keys tab. Beside the title, so hidden from a screen reader.
+    head.insertAdjacentHTML('beforeend', icon(iconForTip(tip), 26));
     const title = document.createElement('b');
     title.textContent = tip.title;
     head.append(title);
@@ -233,6 +213,7 @@ export class Tips implements Feature {
       const list = document.createElement('ul');
       for (const line of whatsNew(notes, saved(SEEN_NOTE), ALL_KEYS)) {
         const li = document.createElement('li');
+        li.insertAdjacentHTML('beforeend', icon(line.keys.length ? iconForCaps(line.keys) : 'board', 18));
         const what = document.createElement('span');
         what.textContent = line.title;
         li.append(what);
@@ -322,7 +303,7 @@ export class Tips implements Feature {
     const lesson = visible('coach');
     if (lesson) this.lessonSeen = true;
     const hiddenHud = document.getElementById('readout')?.classList.contains('hidden') ?? false;
-    const panel = paused || lesson || hiddenHud || visible('chart') || visible('board') || visible('fleetpanel') || visible('hail');
+    const panel = paused || lesson || visible('primer') || hiddenHud || visible('chart') || visible('board') || visible('fleetpanel') || visible('hail');
 
     const boats = ctx.company();
     let nearBoat = Infinity;

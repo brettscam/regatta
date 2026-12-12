@@ -12,6 +12,7 @@ import { tableOf } from '../fishing/table';
 import { FlowView } from './flow';
 import { Mooring } from './mooring';
 import { Pilotage } from './pilotage';
+import { Primer } from './primer';
 import { Guide } from './guide';
 import { Kayak } from './kayak';
 import { Landmarks } from './landmarks';
@@ -53,7 +54,7 @@ export function createFeatures(ctx: AboardContext): Feature[] {
     new Tow(ctx),
     new FlowView(ctx),
     new Guide(ctx),
-    new CheatStrip(ctx),
+    new Primer(ctx), new CheatStrip(ctx),
     new Radio(ctx),
     new Wildlife(ctx),
     // The boats that live here take no keys. Their status (a race to the next point) comes after everything the player does herself.
