@@ -648,7 +648,7 @@ body:not(.lobby):has(#readout.hidden) .boardlink { left: var(--edge-left); }
   /* No room beside the roadmap link on a phone: the badge goes above it, and the hails above that. */
   body:not(.lobby) .account { bottom: calc(var(--edge-bottom) + 40px); }
   body.has-account:not(.lobby) .boardlink { left: var(--edge-left); }
-  body.has-account:not(.lobby) .hails { bottom: calc(var(--edge-bottom) + 86px + var(--radio-card, 0px)); }
+  body.has-account:not(.lobby) .hails { bottom: calc(var(--edge-bottom) + 86px + var(--vhf-who, 0px) + var(--radio-card, 0px)); }
   body.has-account:not(.lobby) .newsflash { bottom: calc(var(--edge-bottom) + 84px); }
 }
 /* The board on a phone: six tabs take a row of their own under the name. */
@@ -724,34 +724,37 @@ body:has(#readout.hidden) .tip, body:has(#readout.hidden) .vhf { display: none; 
 .vhf.tx { color: var(--ink); border-color: rgba(255, 107, 94, 0.7); }
 .vhf.tx i { background: #ff6b5e; box-shadow: 0 0 8px #ff6b5e; }
 .vhf.tx .state { color: #ff8d83; }
-/* As a live panel: who is on the channel. Green is for people; the amber lamp is the game's own cast calling. */
-.vhf { max-width: calc(100% - var(--edge-left) - var(--edge-right)); }
-.vhf .who { display: flex; align-items: center; gap: 7px; min-width: 0; letter-spacing: 0.02em; overflow: hidden; }
-.vhf .who:empty { display: none; }
-.vhf .who em { font-style: normal; color: var(--dim); }
-.vhf .who .sk { overflow: hidden; text-overflow: ellipsis; max-width: 11ch; color: var(--ink); }
-.vhf .who .sk::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: var(--person); vertical-align: 1px; }
-.vhf .who .sk.talking { color: var(--person); font-weight: 600; text-shadow: 0 0 8px rgba(127, 227, 166, 0.7); }
-.vhf .who .sk.talking::before { box-shadow: 0 0 7px var(--person); }
-.vhf .who .sk.muted { color: var(--dim); text-decoration: line-through; }
-.vhf .who .sk.muted::before { background: rgba(238, 243, 244, 0.3); }
-.vhf .who .sk.me { color: #ff8d83; text-shadow: 0 0 8px rgba(255, 107, 94, 0.6); }
-.vhf .who .sk.me::before { background: #ff6b5e; box-shadow: 0 0 7px #ff6b5e; }
+/* As a live panel: a strip above the light with who is on the channel. Green is for people; the amber lamp is the game's own cast calling. */
 .vhf.company { color: var(--ink); border-color: rgba(127, 227, 166, 0.45); }
-.vhf.rx { border-color: rgba(127, 227, 166, 0.8); }
+.vhf.rx { color: var(--ink); border-color: rgba(127, 227, 166, 0.8); }
 .vhf.rx i { background: var(--person); box-shadow: 0 0 8px var(--person); }
 .vhf.rx .state { color: var(--person); }
 .vhf.call { color: var(--ink); border-color: rgba(255, 196, 107, 0.6); }
 .vhf.call i { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
 .vhf.call .state { color: var(--amber); }
 .vhf.nomic .state { color: #ff8d83; }
+.vhfwho { left: var(--edge-left); bottom: calc(var(--edge-bottom) + 76px); max-width: min(380px, calc(100% - var(--edge-left) - var(--edge-right))); display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; font: inherit; font-size: 12px; color: var(--dim); cursor: pointer; overflow: hidden; white-space: nowrap; }
+.vhfwho[hidden] { display: none; }
+body.lobby .vhfwho, body:has(#readout.hidden) .vhfwho { display: none; }
+.vhfwho:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.vhfwho em { font-style: normal; color: var(--dim); }
+.vhfwho .sk { overflow: hidden; text-overflow: ellipsis; max-width: 12ch; color: var(--ink); }
+.vhfwho .sk::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--person); vertical-align: 1px; }
+.vhfwho .sk.talking { color: var(--person); font-weight: 600; text-shadow: 0 0 8px rgba(127, 227, 166, 0.7); }
+.vhfwho .sk.talking::before { box-shadow: 0 0 7px var(--person); }
+.vhfwho .sk.muted { color: var(--dim); text-decoration: line-through; }
+.vhfwho .sk.muted::before { background: rgba(238, 243, 244, 0.3); }
+.vhfwho .sk.me { color: #ff8d83; text-shadow: 0 0 8px rgba(255, 107, 94, 0.6); }
+.vhfwho .sk.me::before { background: #ff6b5e; box-shadow: 0 0 7px #ff6b5e; }
+.vhfwho.company { border-color: rgba(127, 227, 166, 0.4); }
+.vhfwho.rx { border-color: rgba(127, 227, 166, 0.8); }
+.vhfwho.tx { border-color: rgba(255, 107, 94, 0.7); }
 /* The microphone's level while V is held. */
-.vhf .level { flex: none; display: block; width: 44px; height: 6px; border-radius: 3px; background: rgba(238, 243, 244, 0.16); overflow: hidden; text-decoration: none; }
-.vhf .level[hidden] { display: none; }
-.vhf .level u { display: block; height: 100%; width: 0; background: #ff6b5e; border-radius: 3px; transition: width 0.06s linear; }
+.vhfwho .level { flex: none; display: block; width: 54px; height: 6px; border-radius: 3px; background: rgba(238, 243, 244, 0.16); overflow: hidden; text-decoration: none; }
+.vhfwho .level u { display: block; height: 100%; width: 0; background: #ff6b5e; border-radius: 3px; transition: width 0.06s linear; }
 
 /* ---- the radio card (aboard/radioCard.ts, Tab): everyone on the channel, a number each to mute them ---- */
-.radiocard { left: var(--edge-left); bottom: calc(var(--edge-bottom) + 80px); z-index: 3; width: min(360px, calc(100% - var(--edge-left) - var(--edge-right))); display: grid; gap: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.4; }
+.radiocard { left: var(--edge-left); bottom: calc(var(--edge-bottom) + 80px + var(--vhf-who, 0px)); z-index: 4; width: min(360px, calc(100% - var(--edge-left) - var(--edge-right))); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.4; background: rgba(9, 18, 24, 0.93); white-space: normal; }
 .radiocard[hidden] { display: none; }
 body.lobby .radiocard, body:has(#readout.hidden) .radiocard { display: none; }
 .radiocard header { display: flex; align-items: baseline; gap: 8px; }
@@ -766,12 +769,14 @@ body.lobby .radiocard, body:has(#readout.hidden) .radiocard { display: none; }
 .radiocard ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .radiocard button { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
 .radiocard button.quiet { padding: 2px 8px; font-size: 12px; color: var(--dim); border-color: var(--edge); }
-.radiocard button.sk { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; text-align: left; }
+.radiocard button.sk { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; box-sizing: border-box; padding: 4px 6px; text-align: left; }
+.radiocard button.sk > * { min-width: 0; }
+.radiocard button.sk kbd, .radiocard button.sk span.range { flex: none; }
 .radiocard button.sk:hover { border-color: var(--edge); background: rgba(238, 243, 244, 0.06); }
 .radiocard button.sk i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--person); }
 .radiocard button.sk b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .radiocard button.sk span { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.radiocard button.sk span.range { flex: 1; text-align: right; font-variant-numeric: tabular-nums; }
+.radiocard button.sk span.range { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
 .radiocard button.sk em { flex: none; min-width: 4.2em; font-style: normal; font-size: 11.5px; text-align: right; color: var(--person); }
 .radiocard button.sk.talking b { color: var(--person); }
 .radiocard button.sk.talking i { box-shadow: 0 0 8px var(--person); }
@@ -784,13 +789,14 @@ body.lobby .radiocard, body:has(#readout.hidden) .radiocard { display: none; }
 .radiocard button:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
 
 /* The hails move up to make room for the light (and for the card while it is open), and the news flash sits above it for its twenty seconds. */
-.hails { bottom: calc(var(--edge-bottom) + 80px + var(--radio-card, 0px)); }
-body:not(.lobby) .newsflash { bottom: calc(var(--edge-bottom) + 78px); }
+.hails { bottom: calc(var(--edge-bottom) + 80px + var(--vhf-who, 0px) + var(--radio-card, 0px)); }
+body:not(.lobby) .newsflash { bottom: calc(var(--edge-bottom) + 78px + var(--vhf-who, 0px)); }
 @media (max-width: 560px) {
   /* With the account circle above the roadmap link, the light goes beside the circle. */
-  body.has-account:not(.lobby) .vhf { left: calc(var(--edge-left) + var(--account-w, 42px)); bottom: calc(var(--edge-bottom) + 41px); max-width: calc(100% - var(--edge-left) - var(--edge-right) - var(--account-w, 42px)); }
-  body.has-account:not(.lobby) .radiocard { bottom: calc(var(--edge-bottom) + 86px); }
-  body.has-account:not(.lobby) .newsflash { bottom: calc(var(--edge-bottom) + 84px); }
+  body.has-account:not(.lobby) .vhf { left: calc(var(--edge-left) + var(--account-w, 42px)); bottom: calc(var(--edge-bottom) + 41px); }
+  body.has-account:not(.lobby) .vhfwho { bottom: calc(var(--edge-bottom) + 82px); }
+  body.has-account:not(.lobby) .radiocard { bottom: calc(var(--edge-bottom) + 86px + var(--vhf-who, 0px)); }
+  body.has-account:not(.lobby) .newsflash { bottom: calc(var(--edge-bottom) + 84px + var(--vhf-who, 0px)); }
 }
 
 /* ---- the Keys tab: a search box, the tips switch, and a mark on keys that are new ----------------- */
