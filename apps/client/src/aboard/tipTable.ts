@@ -66,16 +66,18 @@ export const TIPS: Tip[] = [
 
   // ---- other people: the radio, hails and races ------------------------------------------------------
   // Somebody real has come on the water: the one moment the radio is for. News each time, so it is not retired by
-  // being acted on (`again`); the cooldown keeps it to once a sail. The ids are new so that a device which learned
+  // being acted on (`again`); the cooldown keeps it to once a sail. It is paced like the first-sail welcome (`series`): a
+  // person turning up does not wait two minutes behind a tip about the jib, and is not one of the sail's handful. Only
+  // the very first card of a first sail (the wheel) goes ahead of it. The ids are new so that a device which learned
   // V from the older tip is still told who has come on.
   {
-    id: 'radio-hello', icon: 'radio', title: (s) => `${short(hello(s))} is on the radio`, keys: ['V', 'Enter'], again: true, priority: 95, max: 99, cooldown: 1200, hold: 5, secs: 24,
+    id: 'radio-hello', icon: 'radio', title: (s) => `${short(hello(s))} is on the radio`, keys: ['V', 'Enter'], again: true, series: true, priority: 98.5, max: 99, cooldown: 1200, hold: 5, secs: 24,
     text: (s) => `Hold V to say hello. ${s.company > 1 ? `All ${s.company} skippers on this water hear` : 'They hear'} you on channel 16 while V is down; let go to listen. The first time, your browser asks for the microphone so they can hear you. No microphone? Enter sends a message.`,
     when: (s) => s.voice && s.company > 0,
     ack: ['KeyV', 'Enter'],
   },
   {
-    id: 'radio-hello-text', icon: 'radio', title: (s) => `${short(hello(s))} is on the radio`, keys: ['Enter', 'Tab'], again: true, priority: 95, max: 99, cooldown: 1200, hold: 5, secs: 24,
+    id: 'radio-hello-text', icon: 'radio', title: (s) => `${short(hello(s))} is on the radio`, keys: ['Enter', 'Tab'], again: true, series: true, priority: 98.5, max: 99, cooldown: 1200, hold: 5, secs: 24,
     text: (s) => `Press Enter to say hello: type a message, or press the up arrow for a ready-made one, then Enter again. ${s.company > 1 ? `All ${s.company} skippers here read` : 'They read'} it. Tab shows who is on. To talk by voice, sail on the website, ${SITE}, and hold V.`,
     when: (s) => !s.voice && s.shared && s.company > 0,
     ack: ['Enter', 'Tab'],

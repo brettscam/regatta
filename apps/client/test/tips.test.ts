@@ -96,6 +96,25 @@ describe('the right tip at the right moment', () => {
     expect(run(new TipPicker(TIPS, picker.memory, () => now), { ...s, skipper: 'Bo' }, 30)?.id).toBe('radio-hello');
   });
 
+  it('reaches a brand-new player within a minute of the tip before it, not behind the whole first lesson', () => {
+    const picker = fresh();
+    const s = snap({ voice: true, shared: true, company: 1, skipper: 'Ana' });
+    // Nobody is out for her first seconds: the lesson's first card goes up. Then Ana arrives.
+    const first = run(picker, { ...s, company: 0, skipper: '' }, 30)!;
+    expect(first.id).toBe('welcome-steer');
+    showAndLeave(picker, first, { ...s, t: 20 });
+    const seen: string[] = [];
+    for (let t = 20; t < 80 && !seen.includes('radio-hello'); t += 0.5) {
+      const tip = picker.next({ ...s, t }, 0.5);
+      if (!tip) continue;
+      seen.push(tip.id);
+      showAndLeave(picker, tip, { ...s, t });
+    }
+    expect(seen).toContain('radio-hello');
+    // And it is not one of the sail's handful.
+    expect(picker.shown).toBe(0);
+  });
+
   it('is not used up by V pressed alone, before anyone was ever on', () => {
     const picker = fresh();
     picker.pressed('KeyV', false);
