@@ -1,6 +1,8 @@
 import { R2D, type Sim } from '@slack-tide/sim';
 import type { Passage } from '../ui/passage';
 
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
 export type PilotMode = 'heading' | 'wind' | 'route';
 
 const MODE_NAME: Record<PilotMode, string> = { heading: 'heading', wind: 'wind angle', route: 'route' };
@@ -306,17 +308,17 @@ export class Pilot {
     return this.engaged ? this.describe() : `standby, set to ${MODE_NAME[this.sailless && this.mode === 'wind' ? 'heading' : this.mode]}`;
   }
 
-  /** One line for the instrument readout. */
+  /** One line for the instrument readout, as markup. The mark's name may be another player's word (a race she called), so it is escaped. */
   line(): string {
     if (this.sailless) {
       const set = this.mode === 'wind' ? 'heading' : this.mode;
-      return this.engaged ? `Pilot steering <b class="on">${this.describe()}</b> · the throttle is yours` : `Helm <b>in hand</b> · pilot set to ${MODE_NAME[set]}`;
+      return this.engaged ? `Pilot steering <b class="on">${esc(this.describe())}</b> · the throttle is yours` : `Helm <b>in hand</b> · pilot set to ${MODE_NAME[set]}`;
     }
     const crew = this.sim.state.crewTrim ? 'crew trimming' : 'you trim';
     if (!this.engaged) return `Helm <b>in hand</b> · ${crew} · pilot set to ${MODE_NAME[this.mode]}`;
     const left = this.fullLeft();
     const ration = left === null ? '' : ` · full pilot ${clock(left)} left`;
-    return `${this.level === 'full' ? 'Full pilot' : 'Pilot steering'} <b class="on">${this.describe()}</b> · ${crew}${ration}`;
+    return `${this.level === 'full' ? 'Full pilot' : 'Pilot steering'} <b class="on">${esc(this.describe())}</b> · ${crew}${ration}`;
   }
 
   /** For the race bar: what is left of the full pilot, once any has been used or while it is on. */

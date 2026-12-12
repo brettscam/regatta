@@ -490,7 +490,7 @@ export class Ashore implements Feature {
     }
     this.gather = Math.max(this.gather + 1, stampOf(Date.now()));
     ctx.say(`Told the fleet: you are at ${this.place?.ashore?.name ?? this.ground.name}`, 6);
-    ctx.heard('You', `told the fleet you are at ${this.place?.ashore?.name ?? this.ground.name}`);
+    ctx.heard('You', `told the fleet you are at ${this.place?.ashore?.name ?? this.ground.name}`, 'you');
   }
 
   // ---- the others --------------------------------------------------------------------------------
@@ -603,7 +603,7 @@ export class Ashore implements Feature {
     this.hold = r.roundItem;
     this.wave('cheers');
     this.ctx.say(`${f.name} has bought a round: ${item.name} for everyone at ${g.name}. Cheers`, 8);
-    this.ctx.heard(f.name, `bought a round at ${g.name}`);
+    this.ctx.heard(f.name, `bought a round at ${g.name}`, 'human');
   }
 
   private gatherFrom(boat: RemoteBoat, f: Friend, g: WalkGround): void {
@@ -613,7 +613,7 @@ export class Ashore implements Feature {
     const venue = place?.ashore?.name ?? g.name;
     const line = gatherLine(f.name, venue, place?.name ?? '', from.x, from.y, g.x, g.y);
     ctx.say(line, 9);
-    ctx.heard(f.name, line.slice(f.name.length + 1));
+    ctx.heard(f.name, line.slice(f.name.length + 1), 'human');
     // On the chart, where the place stands: a ring with her name, which a click makes the next destination.
     // Not when she is at the same place, or lying off it: there is nothing to find.
     if (Math.hypot(g.x - ctx.sim.state.x, g.y - ctx.sim.state.y) < 400) return;

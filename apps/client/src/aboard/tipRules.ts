@@ -34,6 +34,8 @@ export interface Snap {
   company: number;
   nearBoat: number;
   boatName: string;
+  /** The skipper to say hello to: whoever came on the water last, by her own name (or her boat's). '' with no company. */
+  skipper: string;
   /** Ferry and ship calls heard on the radio on this sail. */
   trafficCalls: number;
 
@@ -129,7 +131,7 @@ export interface Snap {
 export function emptySnap(): Snap {
   return {
     t: 0, voice: false, shared: false, sails: 1, hours: 0, races: 0, rank: 0, xpGained: 0, lesson: false, news: 0,
-    company: 0, nearBoat: Infinity, boatName: '', trafficCalls: 0,
+    company: 0, nearBoat: Infinity, boatName: '', skipper: '', trafficCalls: 0,
     racing: false, raceOffered: false, countdown: null, raceDone: 0,
     power: false, windKt: 10, twaDeg: 50, heelDeg: 12, speedKt: 5, reef: 0, reefs: 2, hasSpin: true, spin: false, hasEngine: true, engine: false,
     hand: false, mistrim: false, aground: false, stuck: 0, knockdowns: 0,
@@ -144,7 +146,8 @@ export type TipIcon = 'helm' | 'sail' | 'keys' | 'boats' | 'radio' | 'flag' | 'a
 /** One tip. Adding a tip is adding one of these to `tipTable.ts`. */
 export interface Tip {
   id: string;
-  title: string;
+  /** A few words. A function when they depend on the moment: somebody's name. */
+  title: string | ((s: Snap) => string);
   /** One or two plain sentences. A function when the words depend on the moment: a name, the wind. */
   text: string | ((s: Snap) => string);
   /** The key caps drawn on the card. "+" is a joiner. Empty when the tip is not about a key. */
@@ -160,6 +163,11 @@ export interface Tip {
   done?: string[];
   /** Keys that count only while the tip is on the screen: for a key, B say, that is pressed for many other reasons. */
   ack?: string[];
+  /**
+   * For a moment that is news each time it happens: somebody has come on the radio. Acting on it, or "Got it", takes
+   * the card down but does not retire it. It comes back after its cooldown, on another sail.
+   */
+  again?: boolean;
   /** Or a state that shows she has done it. */
   doneWhen?(s: Snap): boolean;
   /** Real seconds before it may be shown again on this device. A day unless said. */
@@ -264,6 +272,11 @@ export function busy(s: Snap): boolean {
   return s.countdown !== null && s.countdown < 75 && s.countdown > -30;
 }
 
+/** The title of a tip at this moment. */
+export function tipTitle(tip: Tip, s: Snap): string {
+  return typeof tip.title === 'function' ? tip.title(s) : tip.title;
+}
+
 /** The words of a tip at this moment. */
 export function tipText(tip: Tip, s: Snap): string {
   return typeof tip.text === 'function' ? tip.text(s) : tip.text;
@@ -353,9 +366,14 @@ export class TipPicker {
     for (const tip of this.tips) {
       if (!answers(tip.done, code, shift) && !(tip === showing && answers(tip.ack, code, shift))) continue;
       if (tip === showing) hit = true;
-      if (!this.memory.done[tip.id]) this.finish(tip.id);
+      if (!tip.again && !this.memory.done[tip.id]) this.finish(tip.id);
     }
     return hit;
+  }
+
+  /** "Got it" on the card: never again, unless it is a tip that is news each time. */
+  dismiss(tip: Tip): void {
+    if (!tip.again) this.finish(tip.id);
   }
 
   /** The tip was taken down almost at once, by a tack say. It has not really been seen. */

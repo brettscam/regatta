@@ -113,6 +113,10 @@ export interface Voice {
   /** Key down or up. The first key down asks the browser for the microphone. Resolves with how that went. */
   transmit(on: boolean): Promise<Mic>;
   state(): VoiceState;
+  /** How loud the microphone is now, 0 to 1, while this boat transmits. 0 at any other time. */
+  level?(): number;
+  /** Stop hearing one boat, or hear her again. Her voice still arrives; it is not played, and she is not told. */
+  mute?(peer: string, muted: boolean): void;
   /** Stop the microphone and drop every connection. */
   close(): void;
 }

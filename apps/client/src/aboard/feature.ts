@@ -42,8 +42,12 @@ export interface AboardContext {
   logbook: Logbook;
   /** A passing remark at the bottom of the screen. */
   say(text: string, seconds?: number): void;
-  /** A line among the hails, as if spoken by `from`: where words on the radio are written out. */
-  heard(from: string, text: string): void;
+  /**
+   * A line among the hails, as if spoken by `from`: where words on the radio are written out.
+   * `kind` is who is speaking: 'human' another player, 'you' this one, and 'cast' (the default) anybody the game
+   * plays itself: a ferry, the coast station, a boat that lives here. People and the cast are drawn differently.
+   */
+  heard(from: string, text: string, kind?: 'human' | 'you' | 'cast'): void;
   /** Something that needs the player. Also drops time back to real speed. */
   alarm(text: string): void;
   /** True while other people's boats are on the water. The clock is shared then, so time cannot be skipped. */
@@ -88,13 +92,14 @@ export interface Feature {
   readonly id: string;
   /**
    * A key was pressed that the game itself does not use. Return true if this feature took it.
-   * Taken already: Space P T H C M B R F G X Z K L O U N J V Y I Comma Period Slash Enter Escape Backquote, digits 1 to 6, W S A D Q E, the arrows, and each boat's own control keys.
+   * Taken already: Space P T H C M B R F G X Z K L O U N J V Y I Tab Comma Period Slash Enter Escape Backquote, digits 1 to 6, W S A D Q E, the arrows, and each boat's own control keys.
    */
   key?(code: string, shift: boolean): boolean;
   /**
    * ashore: a key before the game's own keys see it, for a feature that has taken the player off the boat altogether
    * and needs keys the boat uses (walking with W A S D, the numbers). Return true to keep it from everything else.
-   * Only take a key while the feature's `focus` is in force.
+   * Only take a key while the feature's `focus` is in force, or while it has a card open that the keys are for
+   * (the radio card's numbers).
    */
   firstKey?(code: string, shift: boolean): boolean;
   /**

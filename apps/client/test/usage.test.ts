@@ -241,7 +241,7 @@ describe('which documented key a press was', () => {
   });
 
   it('records nothing for a key that is not in the Keys tab', () => {
-    for (const code of ['F5', 'Tab', 'Backspace', 'ShiftLeft', 'KeyA7', 'Digit9', 'Backquote', 'F12', 'MetaLeft']) {
+    for (const code of ['F5', 'CapsLock', 'Backspace', 'ShiftLeft', 'KeyA7', 'Digit9', 'Backquote', 'F12', 'MetaLeft']) {
       for (const place of ['boat', 'tender', 'diving', 'ashore'] as const) expect(keyId(code, false, place)).toBeNull();
     }
     // Letters that mean nothing where she is are not kept either.

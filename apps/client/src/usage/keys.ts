@@ -40,6 +40,7 @@ export const USAGE_KEYS: UsageKey[] = [
   { id: 'hail', row: 'Hail', codes: ['Enter'] },
   { id: 'radio', row: 'Radio', codes: ['KeyV'], at: ['boat', 'tender'] },
   { id: 'calls', row: 'Ferry and ship calls', codes: ['Shift+KeyV'], at: ['boat', 'tender'] },
+  { id: 'radio-card', row: 'Radio card', codes: ['Tab'], at: ['boat', 'tender'] },
   { id: 'guide', row: 'Course guide', codes: ['KeyG'] },
   { id: 'stop', row: 'Stop here', codes: ['KeyX'] },
   { id: 'sleep', row: 'Sleep', codes: ['KeyZ'] },

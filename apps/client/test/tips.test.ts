@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import releases from '../src/data/releases.json';
 import { ALL_KEYS, KEY_GROUPS, STRIPS, isNewSince, stripContext } from '../src/data/keys';
-import { DAY, SERIES_GAP, TipPicker, busy, emptySnap, freshMemory, pace, readMemory, tipText, unread, whatsNew, writeMemory, type Snap, type Tip } from '../src/aboard/tipRules';
+import { DAY, SERIES_GAP, TipPicker, busy, emptySnap, freshMemory, pace, readMemory, tipText, tipTitle, unread, whatsNew, writeMemory, type Snap, type Tip } from '../src/aboard/tipRules';
 import { TIPS } from '../src/aboard/tipTable';
 
 const snap = (over: Partial<Snap> = {}): Snap => ({ ...emptySnap(), ...over });
@@ -35,8 +35,11 @@ describe('the tip table', () => {
   it('says every tip in a title and a sentence or two, whatever the moment', () => {
     const moments = [snap(), old({ boatName: 'Kestrel', company: 1, windKt: 24, berth: { name: 'Sausalito', kind: 'dock', d: 100 }, ashore: { name: 'Sausalito', where: 'the No Name Bar', d: 100, dock: true } }), old({ voice: true })];
     for (const tip of TIPS) {
-      expect(tip.title.length).toBeGreaterThan(3);
-      expect(tip.title.length).toBeLessThan(36);
+      for (const m of [...moments, old({ company: 3, skipper: 'A very long skipper name' })]) {
+        expect(tipTitle(tip, m).length).toBeGreaterThan(3);
+        expect(tipTitle(tip, m).length).toBeLessThan(36);
+        expect(tipTitle(tip, m)).not.toMatch(/undefined|NaN|null/);
+      }
       for (const m of moments) {
         const text = tipText(tip, m);
         expect(text.length).toBeGreaterThan(15);
@@ -60,20 +63,71 @@ describe('the right tip at the right moment', () => {
   const offered = (s: Snap, seconds = 120): string | undefined => run(fresh(), s, seconds)?.id;
 
   it('tells of the radio when another boat appears, on the website', () => {
-    const s = old({ voice: true, shared: true, company: 1, boatName: 'Kestrel', nearBoat: 900 });
+    const s = old({ voice: true, shared: true, company: 1, boatName: 'Kestrel', skipper: 'Ana', nearBoat: 900 });
     const tip = run(fresh(), s, 30)!;
-    expect(tip.id).toBe('company-radio');
+    expect(tip.id).toBe('radio-hello');
     expect(tip.keys).toContain('V');
-    expect(tipText(tip, s)).toContain('Kestrel');
-    expect(tipText(tip, s)).toContain('Hold V');
+    // The skipper's own name, one clear thing to do, and why the browser is about to ask for the microphone.
+    expect(tipTitle(tip, s)).toBe('Ana is on the radio');
+    expect(tipText(tip, s)).toContain('Hold V to say hello');
+    expect(tipText(tip, s)).toContain('microphone');
+    // With no name given, her boat's.
+    expect(tipTitle(tip, { ...s, skipper: '' })).toBe('Kestrel is on the radio');
+    expect(tipText(tip, { ...s, company: 4 })).toContain('All 4 skippers');
+  });
+
+  it('comes back on another sail when somebody is on again, even after it was acted on', () => {
+    const s = old({ voice: true, shared: true, company: 1, skipper: 'Ana' });
+    let now = 1_000_000;
+    const picker = new TipPicker(TIPS, freshMemory(), () => now);
+    const tip = run(picker, s, 30)!;
+    picker.showed(tip);
+    // Holding V takes the card down, and "Got it" does not retire it either.
+    expect(picker.pressed('KeyV', false, tip)).toBe(true);
+    picker.dismiss(tip);
+    picker.ended(s);
+    expect(picker.memory.done['radio-hello']).toBeUndefined();
+    // Not again on this sail, nor a few minutes later: it is not a nag.
+    expect(run(picker, { ...s, t: 600 }, 400)?.id).not.toBe('radio-hello');
+    now += 600;
+    expect(run(new TipPicker(TIPS, picker.memory, () => now), s, 30)?.id).not.toBe('radio-hello');
+    // The next day somebody else is on, and she is told.
+    now += DAY;
+    expect(run(new TipPicker(TIPS, picker.memory, () => now), { ...s, skipper: 'Bo' }, 30)?.id).toBe('radio-hello');
+  });
+
+  it('reaches a brand-new player within a minute of the tip before it, not behind the whole first lesson', () => {
+    const picker = fresh();
+    const s = snap({ voice: true, shared: true, company: 1, skipper: 'Ana' });
+    // Nobody is out for her first seconds: the lesson's first card goes up. Then Ana arrives.
+    const first = run(picker, { ...s, company: 0, skipper: '' }, 30)!;
+    expect(first.id).toBe('welcome-steer');
+    showAndLeave(picker, first, { ...s, t: 20 });
+    const seen: string[] = [];
+    for (let t = 20; t < 80 && !seen.includes('radio-hello'); t += 0.5) {
+      const tip = picker.next({ ...s, t }, 0.5);
+      if (!tip) continue;
+      seen.push(tip.id);
+      showAndLeave(picker, tip, { ...s, t });
+    }
+    expect(seen).toContain('radio-hello');
+    // And it is not one of the sail's handful.
+    expect(picker.shown).toBe(0);
+  });
+
+  it('is not used up by V pressed alone, before anyone was ever on', () => {
+    const picker = fresh();
+    picker.pressed('KeyV', false);
+    expect(run(picker, old({ voice: true, shared: true, company: 1, skipper: 'Ana' }), 30)?.id).toBe('radio-hello');
   });
 
   it('points to hails instead where there is no voice', () => {
     const s = old({ voice: false, shared: true, company: 2, boatName: 'Kestrel' });
     const tip = run(fresh(), s, 30)!;
-    expect(tip.id).toBe('company-hail');
-    expect(tip.keys).toEqual(['Enter']);
+    expect(tip.id).toBe('radio-hello-text');
+    expect(tip.keys).toEqual(['Enter', 'Tab']);
     expect(tipText(tip, s)).toContain('Enter');
+    expect(tipText(tip, s)).toContain('ready-made');
   });
 
   it('explains a ferry call the first time one is heard, and how to silence them', () => {
@@ -84,8 +138,10 @@ describe('the right tip at the right moment', () => {
 
   it('suggests a race once friends have been about for a while, and not while one is on', () => {
     const picker = fresh();
-    picker.finish('company-hail');
     const s = old({ shared: true, company: 1 });
+    // The hello has been shown on this sail already.
+    picker.showed(TIPS.find((t) => t.id === 'radio-hello-text')!);
+    picker.shown = 0;
     expect(run(picker, s, 60)).toBeNull();
     expect(run(picker, s, 60)?.id).toBe('race-call');
     expect(offered(old({ shared: true, company: 1, racing: true, countdown: -600 }), 200)).not.toBe('race-call');
@@ -274,12 +330,13 @@ describe('pacing', () => {
 describe('memory', () => {
   it('never repeats a tip the player has acted on', () => {
     const picker = fresh();
-    const s = old({ voice: true, company: 1 });
+    const s = old({ trafficCalls: 1 });
     const tip = run(picker, s, 30)!;
+    expect(tip.id).toBe('radio-call');
     picker.showed(tip);
-    expect(picker.pressed('KeyV', false, tip)).toBe(true);
+    expect(picker.pressed('KeyV', true, tip)).toBe(true);
     picker.ended(s);
-    expect(run(new TipPicker(TIPS, picker.memory, () => 1_000_000 + 30 * DAY), { ...s, t: 5000 }, 400)?.id).not.toBe('company-radio');
+    expect(run(new TipPicker(TIPS, picker.memory, () => 1_000_000 + 30 * DAY), { ...s, t: 5000 }, 400)?.id).not.toBe('radio-call');
   });
 
   it('counts a key pressed before the tip was ever shown', () => {
@@ -292,7 +349,6 @@ describe('memory', () => {
     const picker = fresh();
     picker.pressed('KeyV', false);
     expect(picker.memory.done['radio-call']).toBeUndefined();
-    expect(picker.memory.done['company-radio']).toBe(true);
     picker.pressed('KeyV', true);
     expect(picker.memory.done['radio-call']).toBe(true);
   });

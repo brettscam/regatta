@@ -26,6 +26,7 @@ import type { Company } from './aboard/company';
 import { ROD_HOLDERS } from './boat/buildConsole';
 import { Fleet, type Identity } from './net/fleet';
 import { alone } from './net/platform';
+import { cleanText, landmarkFor, quickCalls, sendGate, stepCall } from './aboard/radioRules';
 import { myAvatar } from './boat/avatar';
 import { Race, type RaceCourse } from './race/race';
 import { ShadedWind } from './race/shadow';
@@ -117,6 +118,11 @@ export class Session {
   readonly hints: Hints;
   private readonly hailBox = document.getElementById('hail') as HTMLElement;
   private readonly hailLog = document.getElementById('hails') as HTMLElement;
+  /** The ready-made calls offered above the hail box, which one the arrow keys have picked (-1 for none), and how often she may send. */
+  private readonly quickEl = document.createElement('div');
+  private quick: string[] = [];
+  private quickAt = -1;
+  private readonly hailGate = sendGate();
   private windSide = 0;
   private readonly visited = new Set<string>();
   private readonly sound = new Sound();
@@ -225,7 +231,7 @@ export class Session {
     this.fleet.water = stage.course.id;
     this.gusts = new GustWatch(world, this.sim);
     void this.fleet.connect();
-    this.fleet.onHail = (from, text) => this.heard(from, text);
+    this.fleet.onHail = (from, text) => this.heard(from, text, 'human');
     this.race = new Race({
       sim: this.sim, world, passage: this.passage, fleet: this.fleet, scene: stage.scene, logbook: opts.logbook,
       own: opts.spec, boat: () => this.spec, classes: opts.classes, setBoat: (boat) => this.changeBoat(boat),
@@ -234,7 +240,7 @@ export class Session {
       alarm: (text) => this.alarm(text),
       finished: () => this.fleetPanel.toggle(true),
       invite: (from, text) => {
-        this.heard(from, text);
+        this.heard(from, text, 'human');
         this.hud.raiseAlarm(`${from} ${text}`, 8);
       },
     });
@@ -319,7 +325,7 @@ export class Session {
       sim: this.sim, world, air: this.air, seaway: this.seaway, stage, hud: this.hud, passage: this.passage, boatView: this.boatView, drone: this.drone,
       spec: opts.spec, livery: opts.livery, skipper: opts.skipper, places: opts.places, features: opts.features, logbook: opts.logbook,
       say: (text, seconds = 5) => this.hud.raiseAlarm(text, seconds),
-      heard: (from, text) => this.heard(from, text),
+      heard: (from, text, kind) => this.heard(from, text, kind),
       alarm: (text) => this.alarm(text),
       sharing: () => this.sharing,
       company: () => this.fleet.boats,
@@ -340,6 +346,9 @@ export class Session {
       },
     };
     this.features = createFeatures(this.aboard);
+    // radio: a skipper the player has muted is not read either.
+    const radio = this.features.find((f) => f.id === 'radio') as (Feature & { isMuted?(peer: string, userId?: string): boolean }) | undefined;
+    this.fleet.muted = (peer, userId) => radio?.isMuted?.(peer, userId) ?? false;
     this.residents = this.features.find((f): f is Residents => f.id === 'residents') ?? null;
     this.powerboat = this.features.find((f): f is Powerboat => f.id === 'powerboat') ?? null;
     this.usage = this.features.find((f): f is Usage => f.id === 'usage') ?? null;
@@ -418,25 +427,65 @@ export class Session {
 
   private bindHail(): void {
     const input = this.hailBox.querySelector('input') as HTMLInputElement;
-    input.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Escape') this.hailBox.hidden = true;
-      if (e.key !== 'Enter') return;
-      const text = input.value.trim();
+    const close = (): void => {
       this.hailBox.hidden = true;
       input.value = '';
       this.stage.canvas.focus();
-      if (!text) return;
-      // Other people's boats hear it, and so does any boat that lives here and is close enough.
-      const company = this.fleet.hail(text);
-      const locals = this.features.filter((f) => f.hail?.(text)).length > 0;
-      if (company || locals) {
-        this.heard('You', text);
-        moment('hail', { fleet: company, local: locals });
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') this.hailBox.hidden = true;
+      // The arrows step through the ready-made calls: one press and Enter says hello without typing a word.
+      if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && this.quick.length) {
+        e.preventDefault();
+        this.quickAt = stepCall(this.quickAt, e.key === 'ArrowUp' ? 1 : -1, this.quick.length);
+        input.value = this.quickAt >= 0 ? this.quick[this.quickAt] : '';
+        this.drawQuick();
+        return;
       }
-      else this.hud.raiseAlarm(alone() ? 'Nobody near enough to hear that. Sail within a few hundred metres of a boat and hail her again' : 'Nobody near enough to hear that. Hail when other people are on the water with you, or within a few hundred metres of a boat that lives here', 6);
+      if (e.key !== 'Enter') return;
+      const text = input.value;
+      close();
+      this.sendHail(text);
+    });
+    input.addEventListener('input', () => {
+      // Her own words now: none of the ready-made ones is picked.
+      if (this.quickAt >= 0 && input.value !== this.quick[this.quickAt]) {
+        this.quickAt = -1;
+        this.drawQuick();
+      }
     });
     input.addEventListener('blur', () => { this.hailBox.hidden = true; });
+    // The ready-made calls can be clicked too. Talking is not sailing, so these are allowed to be buttons.
+    this.quickEl.className = 'hail-quick';
+    this.quickEl.addEventListener('pointerdown', (e) => e.preventDefault());
+    this.quickEl.addEventListener('click', (e) => {
+      const i = Number((e.target as HTMLElement).closest('button')?.dataset.i ?? -1);
+      const text = this.quick[i];
+      if (!text) return;
+      close();
+      this.sendHail(text);
+    });
+    this.hailBox.appendChild(this.quickEl);
+  }
+
+  /** Send a hail: other people's boats hear it, and so does any boat that lives here and is close enough. */
+  private sendHail(raw: string): void {
+    const text = cleanText(raw);
+    if (!text) return;
+    const now = performance.now() / 1000;
+    const wait = this.hailGate.wait(now);
+    if (wait > 0) {
+      this.hud.raiseAlarm(`That is a lot of messages at once. Give the channel ${Math.ceil(wait)} s`, 4);
+      return;
+    }
+    const company = this.fleet.hail(text);
+    const locals = this.features.filter((f) => f.hail?.(text)).length > 0;
+    if (company || locals) {
+      this.hailGate.allow(now);
+      this.heard('You', text, 'you');
+      moment('hail', { fleet: company, local: locals });
+    } else this.hud.raiseAlarm(alone() ? 'Nobody near enough to hear that. Sail within a few hundred metres of a boat and hail her again' : 'Nobody near enough to hear that. Hail when other people are on the water with you, or within a few hundred metres of a boat that lives here', 6);
   }
 
   private openHail(): void {
@@ -444,13 +493,41 @@ export class Session {
     const input = this.hailBox.querySelector('input') as HTMLInputElement;
     let local: string | null = null;
     for (const f of this.features) local ??= f.withinHail?.() ?? null;
-    input.placeholder = this.sharing ? (local ? `Hail the fleet and ${local}, then Enter` : 'Hail the fleet, then Enter') : local ? `Hail ${local}, then Enter` : 'Nobody within hail. Sail closer to a boat. Enter to close';
+    const n = this.fleet.boats.length;
+    const fleet = n === 1 ? (this.fleet.boats[0].name || this.fleet.boats[0].boatName || 'the other boat') : `${n} skippers`;
+    // Ready-made calls only when a person will read them: the boats that live here answer questions, not greetings.
+    this.quick = this.sharing ? quickCalls(landmarkFor(this.aboard.places, this.sim.state.x, this.sim.state.y) ?? '') : [];
+    this.quickAt = -1;
+    this.drawQuick();
+    const more = this.quick.length ? ' · ↑ ready-made calls' : '';
+    input.placeholder = this.sharing ? (local ? `Message ${fleet} and ${local}, then Enter${more}` : `Message ${fleet}, then Enter${more}`) : local ? `Hail ${local}, then Enter` : 'Nobody within hail. Sail closer to a boat. Enter to close';
     input.focus();
   }
 
-  /** Show a hail for a while. Names and words come from other people, so they go in as text, never as markup. */
-  private heard(from: string, text: string): void {
+  private drawQuick(): void {
+    const el = this.quickEl;
+    el.hidden = this.quick.length === 0;
+    if (el.children.length !== this.quick.length || this.quick.some((q, i) => el.children[i].textContent !== q)) {
+      el.replaceChildren(...this.quick.map((q, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.tabIndex = -1;
+        b.dataset.i = String(i);
+        b.textContent = q;
+        return b;
+      }));
+    }
+    for (let i = 0; i < el.children.length; i++) el.children[i].setAttribute('aria-pressed', String(i === this.quickAt));
+  }
+
+  /**
+   * Show a hail for a while. Names and words come from other people, so they go in as text, never as markup.
+   * `kind` says who is speaking, and the line is drawn to match: another player, this player, or the radio's own
+   * cast (ferries, ships, the coast station, the boats that live here), who are not people.
+   */
+  private heard(from: string, text: string, kind: 'human' | 'you' | 'cast' = 'cast'): void {
     const line = document.createElement('div');
+    line.className = kind;
     const who = document.createElement('b');
     who.textContent = from;
     line.append(who, ` ${text}`);
