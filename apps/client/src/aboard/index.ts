@@ -19,10 +19,13 @@ import { SeamanshipPoints } from './seamanship';
 import { CrabPots } from './pots';
 import { Radio } from './radio';
 import { Residents } from './residents';
+import { Stereo } from './stereo';
 import { Tips } from './tips';
 import { Powerboat } from './powerboat';
 import { Tow } from './tow';
 import { Wildlife } from './wildlife';
+import { Usage } from './usage';
+import { Rating } from './rating';
 import { Ashore } from '../ashore/walk'; // ashore
 
 /**
@@ -55,6 +58,8 @@ export function createFeatures(ctx: AboardContext): Feature[] {
     new Guide(ctx),
     new CheatStrip(ctx),
     new Radio(ctx),
+    // The stereo: ; and ' are its own keys and it gives no status. Off until asked for, and it plays on the website only.
+    new Stereo(ctx),
     new Wildlife(ctx),
     // The boats that live here take no keys. Their status (a race to the next point) comes after everything the player does herself.
     new Residents(ctx),
@@ -68,5 +73,8 @@ export function createFeatures(ctx: AboardContext): Feature[] {
     new ClubBanter(ctx),
     // The pop-up tips and the radio's light. Last: they watch everything, take no keys and give no status.
     new Tips(ctx),
+    // The website only: usage recording, which only watches, and the "How is it so far?" card. Neither takes a key or
+    // gives a status. The build flag leaves both out of the claude.ai page and out of the tests.
+    ...(import.meta.env.VITE_BACKEND === 'supabase' ? [new Usage(ctx), new Rating(ctx)] : []),
   ];
 }

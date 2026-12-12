@@ -132,6 +132,10 @@ export interface Account {
   readonly codes: boolean;
   /** Sign in with the code from the email. */
   verify(email: string, code: string): Promise<AccountResult>;
+  /** Whether this person has asked for email about scheduled races and updates. False when signed out. */
+  updates(): Promise<boolean>;
+  /** Say yes or no to that email. Resolves false when it could not be saved, or nobody is signed in. */
+  setUpdates(on: boolean): Promise<boolean>;
   signOut(): Promise<void>;
   /** Called when this person signs in or out. Returns the way to stop listening. */
   onChange(handler: () => void): () => void;
@@ -139,10 +143,40 @@ export interface Account {
   readonly arrival: 'signed-in' | 'expired' | null;
 }
 
+// ---- usage: what players do, on the website only -------------------------------------------------
+
+/**
+ * Anonymous usage recording. On the website events go to the site's own database a few times a minute. Everywhere
+ * else there is none: `track` does nothing and `usage()` resolves to null. What may be recorded is in `usage/rules.ts`.
+ */
+export interface UsageApi {
+  track(kind: string, data?: Record<string, unknown>): void;
+  /** What to say about the visit when the tab is hidden or closed: asked for at that moment, and sent at once. */
+  onEnd(fn: () => Record<string, unknown>): void;
+  /** True when this device had been here before this page load. */
+  readonly returning: boolean;
+  /** The build: the newest release note's id. */
+  readonly version: string;
+  /** True when nothing is being recorded: the browser sends Do Not Track, or the player switched it off. */
+  readonly optedOut: boolean;
+  readonly browserSaysNo: boolean;
+  setOptedOut(off: boolean): void;
+  /** Send a rating of 1 to 5 stars with an optional line. Works signed out. Resolves false if it could not be sent. */
+  rate(stars: number, comment: string): Promise<boolean>;
+}
+
+/** The owner's dashboard, on the website only. The database decides who is an admin and refuses everyone else. */
+export interface AdminApi {
+  is(): Promise<boolean>;
+  /** Call one of the admin-only functions (`supabase/migrations`). Rejects when refused. */
+  ask(fn: string, args?: Record<string, unknown>): Promise<unknown>;
+}
+
 // ---- asking --------------------------------------------------------------------------------------
 
 type Use = (name: string) => Promise<unknown>;
 const claudeUse = (): Use | null => {
+  if (typeof window === 'undefined') return null;
   const claude = (window as unknown as { claude?: { use?: Use } }).claude;
   return claude?.use ? (name) => claude.use!(name) : null;
 };
@@ -202,4 +236,30 @@ export async function account(): Promise<Account | null> {
   const backend = await web();
   await backend.ready;
   return backend.account;
+}
+
+/** Usage recording. Null on claude.ai, in tests and wherever there is no backend. */
+export async function usage(): Promise<UsageApi | null> {
+  if (claudeUse() || !web) return null;
+  return (tracker ??= (await web()).usage);
+}
+
+let tracker: UsageApi | null = null;
+
+/**
+ * Record that something happened: a short kind and a few numbers and short ids. Does nothing on claude.ai, in tests
+ * and in a saved copy. It never throws and never waits: a call from the game's frame costs a push onto a list.
+ */
+export function track(kind: string, data?: Record<string, unknown>): void {
+  try {
+    if (tracker) return tracker.track(kind, data);
+    if (!web || claudeUse()) return;
+    void usage().then((u) => u?.track(kind, data)).catch(() => {});
+  } catch { /* recording never gets in the game's way */ }
+}
+
+/** The owner's dashboard. Null on claude.ai and wherever there is no backend. */
+export async function admin(): Promise<AdminApi | null> {
+  if (claudeUse() || !web) return null;
+  return (await web()).admin;
 }

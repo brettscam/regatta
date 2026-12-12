@@ -326,7 +326,7 @@ export class Tips implements Feature {
     const lesson = visible('coach');
     if (lesson) this.lessonSeen = true;
     const hiddenHud = document.getElementById('readout')?.classList.contains('hidden') ?? false;
-    const panel = paused || lesson || hiddenHud || visible('chart') || visible('board') || visible('fleetpanel') || visible('hail');
+    const panel = paused || lesson || hiddenHud || visible('chart') || visible('board') || visible('fleetpanel') || visible('hail') || visible('ratecard');
 
     const boats = ctx.company();
     let nearBoat = Infinity;
