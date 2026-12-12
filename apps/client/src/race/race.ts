@@ -1,3 +1,4 @@
+import { HUMAN } from '../company/human';
 import type * as THREE from 'three';
 import { KT, type Sim } from '@slack-tide/sim';
 import { trackFix } from '@slack-tide/nav';
@@ -9,6 +10,7 @@ import type { Wave } from '../scene/waves';
 import type { TrafficVessel } from '../scene/traffic';
 import type { Passage } from '../ui/passage';
 import { CLOSES_AFTER, addEvent, eventWater, gunTime, inText, isOpen, nextEvent, readEvent, sharedEvent, whenText } from './events';
+import { cleanName } from '../aboard/radioRules';
 import { MAX_PACE, drawEntrants, readMix, readPace, type Mix } from './cast';
 import { PaceBoat } from './pace';
 import { remainingBy, separate, startBerths } from './sailor';
@@ -88,9 +90,10 @@ export function readCall(v: unknown): RaceCall | null {
   const marks: RaceMark[] = [];
   for (const m of c.marks as Array<Record<string, unknown>>) {
     if (!m || typeof m.name !== 'string' || !finite(m.x) || !finite(m.y) || Math.abs(m.x) > 40000 || Math.abs(m.y) > 40000) return null;
-    marks.push({ name: m.name.slice(0, 28), x: Math.round(m.x), y: Math.round(m.y) });
+    marks.push({ name: cleanName(m.name, 28), x: Math.round(m.x), y: Math.round(m.y) });
   }
-  const call: RaceCall = { id: c.id, name: c.name.slice(0, 60), marks, gun: c.gun, host: typeof c.host === 'string' ? c.host.slice(0, 24) : 'Someone', pace: readPace(c.pace) };
+  // Names are another page's word, and some of them are shown in markup (the chart's route table, the pilot's line).
+  const call: RaceCall = { id: c.id, name: cleanName(c.name, 60), marks, gun: c.gun, host: cleanName(c.host) || 'Someone', pace: readPace(c.pace) };
   if (call.pace > 0 && typeof c.mix === 'string') call.mix = readMix(c.mix);
   if (typeof c.cls === 'string' && CLASS_ID.test(c.cls)) call.cls = c.cls;
   return call;
@@ -549,7 +552,9 @@ export class Race {
     const table = this.standings();
     const place = table.findIndex((s) => s.me) + 1;
     const racing = table.filter((r) => !r.retired).length;
-    const pos = racing > 1 ? ` · ${ORDINAL[place - 1] ?? place} of ${racing}` : '';
+    // Where the other people in it stand, behind the players' star: club boats are not named here.
+    const people = table.map((r, i) => ({ r, i })).filter(({ r }) => !r.me && !r.pace && !r.retired).slice(0, 2).map(({ r, i }) => `${r.name} ${ORDINAL[i] ?? i + 1}`).join(', ');
+    const pos = (racing > 1 ? ` · ${ORDINAL[place - 1] ?? place} of ${racing}` : '') + (people ? ` · ${HUMAN.icon} ${people}` : '');
     if (this.finish !== null) return `Finished in ${clockText(this.finish)}${pos}`;
     const what = this.leg === 0 ? 'start ring at' : this.leg === call.marks.length - 1 ? 'finish at' : 'next';
     return `Racing ${clockText(this.elapsed)}${pos} · ${what} ${this.nextMark?.name ?? ''} ${shortRange(Math.max(0, this.toGo - RING))}${this.note ? ` · ${this.note}` : ''}`;

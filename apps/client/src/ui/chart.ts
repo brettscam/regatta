@@ -7,8 +7,11 @@ import { shoreKind } from '../scene/shoreSite';
 import { visited } from '../aboard/visited';
 import type { ChartArea, CourseFeatures } from '../world/features';
 import { chartLayers, setChartLayer } from './chartLayers'; // extra layers (fishing)
+import { HUMAN } from '../company/human';
 
 const D2R = Math.PI / 180;
+/** Names of other people's boats come from other pages, and mark names can come from a race another player called: they go into the side panel as text. */
+const esc = (t: string): string => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const NM = 1852;
 /** The flood sets about east-north-east through the Golden Gate. A course with another tidal gate gives its own bearing. */
 const GATE_FLOOD_DEG = 65;
@@ -674,7 +677,19 @@ export class Chart {
       if (x < -60 || y < -60 || x > w + 60 || y > h + 60) continue;
       const ap = approach(boat, t);
       const close = ap.cpa < CLOSE_QUARTERS + t.length / 2 && ap.range < 3000;
-      const colour = close ? TARGET_CLOSE : TARGET;
+      // A real player's boat is drawn in the players' own colour with a ring round her and a star, so she is never
+      // taken for a club boat, a boat that lives here or a ferry. One that will pass close is still drawn in red.
+      const human = t.human !== undefined;
+      const colour = close ? TARGET_CLOSE : human ? HUMAN.ink : TARGET;
+      if (human) {
+        ctx.strokeStyle = HUMAN.ink;
+        ctx.fillStyle = 'rgba(106, 47, 214, 0.14)';
+        ctx.lineWidth = labels ? 2 : 1.5;
+        ctx.beginPath();
+        ctx.arc(x, y, labels ? 13 : 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
       if (t.sog > 0.3) {
         const len = t.sog * 180 * v.scale;
         ctx.strokeStyle = colour;
@@ -718,10 +733,23 @@ export class Chart {
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.font = '600 10.5px ui-sans-serif, system-ui, sans-serif';
-        const off = Math.max(11, Math.min(L, 60) / 2 + 6);
-        ctx.fillText(t.name, x + off, y - 6);
+        const off = human ? 17 : Math.max(11, Math.min(L, 60) / 2 + 6);
+        if (human) {
+          // Her skipper's name behind the star, then the boat's, in the players' colour whatever the hull's.
+          ctx.fillStyle = HUMAN.ink;
+          ctx.font = '700 11.5px ui-sans-serif, system-ui, sans-serif';
+          ctx.fillText(`${HUMAN.icon} ${t.human}${t.name && t.name !== t.human ? ` · ${t.name}` : ''}`, x + off, y - 6);
+          ctx.fillStyle = colour;
+        } else ctx.fillText(t.name, x + off, y - 6);
         ctx.font = '500 10px ui-sans-serif, system-ui, sans-serif';
         ctx.fillText(t.sog < 0.3 ? 'stopped' : `${(t.sog / KT).toFixed(1)} kt  ${pad3(t.heading)}°`, x + off, y + 6);
+      } else if (human) {
+        // On the small chart there is no room for a name: the star alone says a person is there.
+        ctx.fillStyle = HUMAN.ink;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 11px ui-sans-serif, system-ui, sans-serif';
+        ctx.fillText(HUMAN.icon, x, y - 14);
       }
     }
   }
@@ -1202,7 +1230,7 @@ export class Chart {
       }
       const stream = leg ? (Math.abs(leg.streamKt) < 0.1 ? 'slack' : `${Math.abs(leg.streamKt).toFixed(1)} ${leg.streamKt > 0 ? 'fair' : 'foul'}`) : '';
       return `<tr class="${done ? 'done' : i === st.nextIndex ? 'next' : ''}">
-        <td>${i + 1}</td><td class="name">${m.name}</td>
+        <td>${i + 1}</td><td class="name">${esc(m.name)}</td>
         <td>${leg ? `${pad3(leg.bearing)}°` : ''}</td><td>${leg ? metresToNm(leg.distance).toFixed(2) : ''}</td>
         <td>${leg ? `${leg.twsKt.toFixed(0)} kt ${this.host.underPower?.() ? WIND_ON[leg.sail] ?? '' : leg.sail}` : ''}</td><td>${stream}</td>
         <td>${leg ? leg.sogKt.toFixed(1) : ''}</td><td>${m.plannedEta !== null ? this.clock(m.plannedEta) : ''}</td><td>${actual}</td></tr>`;
@@ -1214,7 +1242,7 @@ export class Chart {
       const offText = off < 25 ? 'on the track' : `${off < 300 ? `${Math.round(off / 5) * 5} m` : `${metresToNm(off).toFixed(2)} nm`} to ${st.fix.crossTrack > 0 ? 'starboard' : 'port'} of track`;
       const pace = st.behind === null ? '' : Math.abs(st.behind) < 30 ? 'on plan' : `${minutes(st.behind)} ${st.behind > 0 ? 'behind plan' : 'ahead of plan'}`;
       live = `
-        <div class="big"><span>Next</span><b>${st.next.name}</b></div>
+        <div class="big"><span>Next</span><b>${esc(st.next.name)}</b></div>
         <div class="pair"><span>Bearing</span><b>${pad3(st.fix.bearing)}°</b><span>Distance</span><b>${metresToNm(st.fix.toGo).toFixed(2)} nm</b></div>
         <div class="pair"><span>Track</span><b>${offText}</b></div>
         <div class="pair"><span>Plan</span><b class="${st.behind !== null && st.behind > 60 ? 'late' : st.behind !== null && st.behind < -60 ? 'early' : ''}">${pace}</b>
@@ -1245,10 +1273,11 @@ export class Chart {
         const cpa = a.cpa < 1000 ? `${Math.round(a.cpa / 10) * 10} m` : `${metresToNm(a.cpa).toFixed(1)} nm`;
         // A target already past its closest point is opening: nothing to wait for.
         const when = a.tcpa < 20 ? (danger ? 'now' : 'opening') : a.tcpa >= 599 ? '10+ min' : `${Math.max(1, Math.round(a.tcpa / 60))} min`;
-        return `<tr class="${danger ? 'next' : ''}"><td class="name">${v.name}</td><td>${metresToNm(a.range).toFixed(2)} nm</td><td>${pad3(a.bearing)}°</td>
+        const who = v.human !== undefined ? `<b style="color:${HUMAN.colour}">${HUMAN.icon} ${esc(v.human)}</b>${v.name && v.name !== v.human ? ` · ${esc(v.name)}` : ''}` : esc(v.name);
+        return `<tr class="${danger ? 'next' : ''}"><td class="name">${who}</td><td>${metresToNm(a.range).toFixed(2)} nm</td><td>${pad3(a.bearing)}°</td>
           <td>${(v.sog / KT).toFixed(0)} kt</td><td class="${danger ? 'late' : ''}">${cpa}</td><td>${when}</td></tr>`;
       }).join('');
-      traffic = `<section class="traffic"><h3>Traffic</h3></section>
+      traffic = `<section class="traffic"><h3>Traffic</h3><p class="quiet"><b style="color:${HUMAN.colour}">${HUMAN.icon} in a violet ring</b> is another player. Green arrowheads are club boats in a race, the boats that live here, ferries and ships. Red will pass close.</p></section>
         <table><thead><tr><th class="name">Vessel</th><th>Range</th><th>Bearing</th><th>Speed</th><th>Closest</th><th>In</th></tr></thead><tbody>${trs}</tbody></table>`;
     }
     this.side.innerHTML = `

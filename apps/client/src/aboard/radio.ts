@@ -1,10 +1,12 @@
 import { KT } from '@slack-tide/sim';
 import { Vhf } from '../audio/vhf';
 import { castAll, castVoice, describePool, rankVoices, type Caller, type Casting, type Role } from '../audio/voices';
-import { onWeb, platform, voice as askVoice, type Voice, type VoiceHost } from '../net/platform';
+import { alone, onWeb, platform, voice as askVoice, type Mic, type Voice, type VoiceHost } from '../net/platform';
 import type { AboardContext, Feature } from './feature';
 import { STATION, broadcasts, bulletin, checkCalls, due, passing, passingText, schedule, spoken, type Departure, type Outlook, type RadioCall } from './radioCalls';
 import { compassWord, hasRadio, localHour, type Roster } from './residentRules';
+import { RadioCard } from './radioCard';
+import { MUTE_STORE, MuteList, audienceLine, callName, channel, checkAnswer, micHelp, micWhy, readMutes, wantsCheck, type MicLeave, type Skipper } from './radioRules';
 
 /**
  * The VHF, on channel 16.
@@ -30,9 +32,38 @@ import { compassWord, hasRadio, localHour, type Roster } from './residentRules';
  * Where the browser has no voice to speak with, the words are still written and the squelch still opens and shuts.
  * One call at a time: a second waits its turn, a third is dropped, and all of them stop for a real voice.
  *
- * On screen there is nothing unless somebody is on the air: then a small light among the hails, "TX 16" while this
- * boat transmits, "RX 16" and the skipper's name while another does.
+ * On screen the radio is the VHF light, bottom left (`vhfLight.ts`): it lists the skippers on the channel, lights the
+ * name of whoever is talking, and shows the microphone's level while V is held. Tab opens the radio card
+ * (`radioCard.ts`): everyone on the channel, with a number each to mute or unmute them, and the state of the microphone.
+ *
+ * Making it easy to start:
+ * - the first time V is held, a line says who can hear; before the browser asks for the microphone, a line says why
+ * - a microphone that is refused or missing is said plainly, with how to put it right, on the light and on the card
+ * - alone on the water, letting go of V is answered by the coast station (a radio check), so the set can be tried
+ * - a skipper who is muted is not heard and not read (`net/fleet.ts` asks `isMuted`); signed-in skippers stay muted
+ *   on this device, guests until the sail ends. Pure rules for all of this are in `radioRules.ts`.
  */
+
+/** What the VHF light and the radio card draw. */
+export interface ChannelView {
+  /** True where other people can be on the water at all, and where voice works. */
+  shared: boolean;
+  voice: boolean;
+  /** This skipper's own name. */
+  me: string;
+  /** V is held; this boat's voice is going out; how loud the microphone is, 0 to 1. */
+  held: boolean;
+  tx: boolean;
+  level: number;
+  /** 'none' where there is no voice radio. */
+  mic: Mic | 'none';
+  /** The other skippers on the channel, nearest first, and how many of them the voice has reached so far. */
+  skippers: Skipper[];
+  linked: number;
+  /** A ferry's, a ship's or the coast station's call is being spoken; the spoken calls are switched off. */
+  call: boolean;
+  quiet: boolean;
+}
 
 /** Words for channel 16 from somebody who is not a player. */
 export interface Transmission {
@@ -71,22 +102,52 @@ export function sentences(text: string): string[] {
 }
 
 const TRAFFIC_KEY = 'regatta.radio.traffic';
+
+/** What the browser says about the microphone without being asked for it: so the player can be told before it asks. */
+async function micLeave(): Promise<MicLeave> {
+  try {
+    const status = await navigator.permissions?.query({ name: 'microphone' as PermissionName });
+    return status?.state ?? 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** True on a phone or a tablet, where there is no address bar padlock to point at. */
+function touchOnly(): boolean {
+  try {
+    return window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(pointer: fine)').matches;
+  } catch {
+    return false;
+  }
+}
 const SITE = 'bajaregatta.com';
 
 export class Radio implements Feature {
   readonly id = 'radio';
   private readonly web = onWeb();
-  private readonly light = document.createElement('div');
-  private lightKey = '';
+  private readonly shared = !alone();
+  private readonly mutes: MuteList;
+  private readonly card: RadioCard;
+  private cardOpen = false;
+  private cardClock = 0;
   private voice: Voice | null = null;
   private raising: Promise<Voice | null> | null = null;
   private vhf: Vhf | null = null;
   /** True while V is held. */
   private down = false;
   private introduced = false;
-  private toldMic = false;
+  private toldMic = 0;
   private toldCrowded = false;
-  private toldAlone = 0;
+  private toldAudience = false;
+  /** Seconds this boat's voice has been going out on this press, the loudest the microphone was, and the level now. */
+  private txFor = 0;
+  private peak = 0;
+  private level = 0;
+  private lastCheck = -1e9;
+  private checks = 0;
+  private checkTimer: ReturnType<typeof setTimeout> | null = null;
+  private muteClock = 0;
   private wasTransmitting = false;
   private wasOpen = false;
   private wasLeaning = false;
@@ -123,8 +184,12 @@ export class Radio implements Feature {
   };
 
   constructor(private readonly ctx: AboardContext) {
-    this.light.className = 'radio';
-    this.light.setAttribute('role', 'status');
+    let saved = '';
+    try {
+      saved = localStorage.getItem(MUTE_STORE) ?? '';
+    } catch { /* no storage here: nobody is muted yet */ }
+    this.mutes = new MuteList(readMutes(saved));
+    this.card = new RadioCard(ctx, { mute: (peer) => this.toggleMute(peer), close: () => this.toggleCard(false) });
     this.lastSeason = ctx.seasonNow();
     // The list of voices often arrives after the page has loaded, and can change when a voice is installed.
     try {
@@ -136,6 +201,10 @@ export class Radio implements Feature {
   }
 
   key(code: string, shift: boolean): boolean {
+    if (code === 'Tab' && !shift) {
+      this.toggleCard();
+      return true;
+    }
     if (code !== 'KeyV') return false;
     if (shift) {
       this.toggleTraffic();
@@ -143,31 +212,137 @@ export class Radio implements Feature {
     }
     if (!this.web) {
       this.ctx.say(platform() === 'claude'
-        ? `The voice radio works on the website, ${SITE}, not here. Press Enter to type a message to the other boats instead`
+        ? `The voice radio works on the website, ${SITE}, not here. Press Enter to send the other boats a message instead: the up arrow has ready-made ones`
         : `No voice radio in this copy of the game. It works on the website, ${SITE}`, 7);
       return true;
     }
     this.down = true;
+    this.txFor = 0;
+    this.peak = 0;
     void this.press();
     return true;
+  }
+
+  /** While the radio card is open, the numbers mute and unmute the skippers on it, and Escape or Tab shuts it. */
+  firstKey(code: string, shift: boolean): boolean {
+    if (!this.cardOpen || shift) return false;
+    if (code === 'Escape' || code === 'Tab') {
+      this.toggleCard(false);
+      return true;
+    }
+    const n = /^Digit([1-9])$/.exec(code);
+    if (!n) return false;
+    const who = this.skippers()[Number(n[1]) - 1];
+    if (who) this.toggleMute(who.peer);
+    return true;
+  }
+
+  /** Open or shut the radio card. The VHF light's click does the same as Tab. */
+  toggleCard(open = !this.cardOpen): void {
+    this.cardOpen = open;
+    this.cardClock = 0;
+    if (open) this.card.draw(this.channel());
+    else this.card.hide();
+  }
+
+  /** True for a boat this player has muted. `net/fleet.ts` asks before showing anything she writes. */
+  isMuted(peer: string, userId?: string | null): boolean {
+    return this.mutes.isMuted(peer, userId);
+  }
+
+  /** The other skippers on the channel, nearest first. */
+  skippers(): Skipper[] {
+    const s = this.ctx.sim.state;
+    return channel(this.ctx.company(), s, (peer) => this.talkers.has(peer), (peer, uid) => this.mutes.isMuted(peer, uid));
+  }
+
+  /** What the light and the card draw. */
+  channel(): ChannelView {
+    const state = this.voice?.state();
+    return {
+      shared: this.shared, voice: this.web, me: this.ctx.skipper || 'You',
+      held: this.down, tx: state?.transmitting ?? false, level: this.level, mic: this.web ? state?.mic ?? 'unasked' : 'none',
+      skippers: this.skippers(), linked: state?.linked ?? 0,
+      call: this.speaking !== null, quiet: !this.trafficOn,
+    };
+  }
+
+  private toggleMute(peer: string): void {
+    const boat = this.ctx.company().find((b) => b.peer === peer);
+    if (!boat) return;
+    const name = callName(boat);
+    const on = this.mutes.toggle(peer, boat.userId, name, Date.now() / 1000);
+    this.voice?.mute?.(peer, on);
+    if (on && this.talkers.delete(peer)) this.sync();
+    if (this.mutes.dirty) {
+      this.mutes.dirty = false;
+      try {
+        localStorage.setItem(MUTE_STORE, JSON.stringify(this.mutes.saved()));
+      } catch { /* kept for this sail only, then */ }
+    }
+    this.ctx.say(on
+      ? `${name} is muted: you will not hear or read them${boat.userId ? ', on this sail or later ones' : ' for the rest of this sail'}. They are not told. Tab and the same number undoes it`
+      : `${name} is no longer muted`, 6);
+    if (this.cardOpen) this.card.draw(this.channel());
   }
 
   update(dt: number): void {
     // The key hook only says when a key goes down. This is where its coming up is noticed.
     if (this.down && !this.ctx.held('KeyV')) {
       this.down = false;
+      const mic = this.voice?.state().mic ?? 'unasked';
       void this.voice?.transmit(false);
+      this.radioCheck(mic);
     }
     if (this.web && !this.raising && this.ctx.company().length > 0) void this.raise();
 
     const state = this.voice?.state();
+    // The microphone's level while her voice goes out: for the tick on the light, and for the coast station's answer.
+    this.level = state?.transmitting ? this.voice?.level?.() ?? 0 : 0;
+    if (state?.transmitting) {
+      this.txFor += dt;
+      this.peak = Math.max(this.peak, this.level);
+    }
+    // A muted boat that has just come on, or a radio that has just been fetched: the voice side is told who not to play.
+    this.muteClock -= dt;
+    if (this.muteClock <= 0) {
+      this.muteClock = 1;
+      if (this.voice?.mute) for (const b of this.ctx.company()) if (this.mutes.isMuted(b.peer, b.userId)) this.voice.mute(b.peer, true);
+    }
+    if (this.cardOpen) {
+      this.cardClock -= dt;
+      if (this.cardClock <= 0) {
+        this.cardClock = 0.5;
+        this.card.draw(this.channel());
+      }
+    }
     this.sync();
     if (state?.crowded && !this.toldCrowded) {
       this.toldCrowded = true;
       this.ctx.say('This water is too crowded for voice to reach everyone: the radio carries 8 boats at most, so some will not hear you', 9);
     }
     this.traffic(dt);
-    this.show(state);
+  }
+
+  /**
+   * She has let go of the key with nobody on the water to answer: the coast station does, so a player alone can
+   * find out that the radio and the microphone work. What it says depends on whether the microphone heard anything.
+   */
+  private radioCheck(mic: Mic): void {
+    const now = performance.now() / 1000;
+    if (!wantsCheck({ company: this.ctx.company().length, mic, held: this.txFor, sinceLast: now - this.lastCheck })) return;
+    this.lastCheck = now;
+    const peak = this.peak;
+    const first = this.checks === 0;
+    if (this.checkTimer !== null) clearTimeout(this.checkTimer);
+    this.checkTimer = setTimeout(() => {
+      this.checkTimer = null;
+      // Somebody real has come on, or she is talking again: no need for the station.
+      if (this.down || this.ctx.company().length) return;
+      const station = this.station();
+      this.air({ from: station, text: checkAnswer(this.ctx.livery.name ?? '', station, peak, this.checks++), voice: 'station', role: 'station', near: true });
+      if (first) this.ctx.say('That was the coast station answering your radio check. When another skipper is on this water, their name shows by the VHF light and they hear you the same way', 9);
+    }, 900);
   }
 
   /**
@@ -201,13 +376,14 @@ export class Radio implements Feature {
 
   dispose(): void {
     this.down = false;
+    if (this.checkTimer !== null) clearTimeout(this.checkTimer);
+    this.card.dispose();
     this.voice?.close();
     this.hush();
     try {
       window.speechSynthesis?.removeEventListener?.('voiceschanged', this.onVoices);
     } catch { /* nothing to remove */ }
     this.ctx.sound.duck(1);
-    this.light.remove();
   }
 
   /** Who is on the air now, for the VHF light: her own transmission, other voices, and a traffic call being spoken. */
@@ -239,29 +415,58 @@ export class Radio implements Feature {
   private async press(): Promise<void> {
     const v = await this.raise();
     if (!v) {
-      this.ctx.say('The radio could not be switched on. Press Enter to type a message instead', 6);
+      this.ctx.say('The radio could not be switched on. Press Enter to send a written message instead', 6);
       return;
     }
-    if (!this.introduced) {
-      this.introduced = true;
-      this.ctx.say('Radio on, channel 16. Hold V to talk, let go to listen. Every boat on this water hears you while V is held. Nothing is recorded', 10);
-      // A tap that was over before the radio was ready: the line above says what to do next time.
-      if (!this.down) return;
-    } else if (!this.down) return;
-    else if (!this.ctx.company().length && performance.now() - this.toldAlone > 15000) {
-      this.toldAlone = performance.now();
-      this.ctx.say('Nobody else is on this water to hear you', 4);
+    const first = !this.introduced;
+    this.introduced = true;
+    const before = v.state().mic;
+    if (first && !this.down) {
+      // A tap that was over before the radio was ready: say what holding it would do, and who would hear.
+      this.ctx.say(`${audienceLine(this.skippers(), true)}. Hold V down while you talk`, 10);
+      return;
     }
+    if (!this.down) return;
+    // Before the browser asks for the microphone, say why it is asking.
+    let asked = false;
+    if (before === 'unasked') {
+      const why = micWhy(await micLeave(), this.ctx.company().length);
+      if (why) {
+        asked = true;
+        this.ctx.say(why, 12);
+      }
+    }
+    // Asked for even if the key has come up meanwhile, since the line above has just said it would be.
     const mic = await v.transmit(true);
+    if (!this.down) void v.transmit(false);
     this.sync();
-    if (this.toldMic || (mic !== 'refused' && mic !== 'missing')) return;
-    this.toldMic = true;
-    this.ctx.say(mic === 'refused'
-      ? 'The browser was not allowed to use the microphone, so you can listen on the radio but not talk. To talk, allow the microphone for this site and reload'
-      : 'No microphone was found, so you can listen on the radio but not talk', 9);
+    if (mic === 'refused' || mic === 'missing') {
+      // In full the first time, and a reminder after that, not more than every twenty seconds.
+      const now = performance.now();
+      if (!this.toldMic) this.ctx.say(micHelp(mic, touchOnly()), 14);
+      else if (now - this.toldMic > 20000) this.ctx.say(mic === 'refused' ? 'The microphone is still blocked. Tab shows how to allow it. Enter sends a written message' : 'Still no microphone. Enter sends a written message', 6);
+      else return;
+      this.toldMic = now;
+      return;
+    }
+    if (mic !== 'live') return;
+    if (!this.down) {
+      // The key came up while the browser was asking, as it usually does: the microphone is ready for the next press.
+      if (asked) this.ctx.say('Microphone ready. Hold V and talk; let go to listen', 7);
+      return;
+    }
+    if (!this.toldAudience) {
+      this.toldAudience = true;
+      this.ctx.say(audienceLine(this.skippers(), true), 9);
+    }
   }
 
   private talking(peer: string, on: boolean): void {
+    // A muted boat is not heard, and is not shown as talking either.
+    if (on && this.mutes.isMuted(peer, this.ctx.company().find((b) => b.peer === peer)?.userId)) {
+      this.voice?.mute?.(peer, true);
+      return;
+    }
     if (on) this.talkers.add(peer);
     else this.talkers.delete(peer);
     // A voice has the air: the ferry's call gives way to it.
@@ -270,13 +475,13 @@ export class Radio implements Feature {
     if (!on) return;
     if (!this.introduced) {
       this.introduced = true;
-      this.ctx.say('Channel 16: another boat is on the radio. Hold V to answer. Every boat on this water hears you while V is held', 9);
+      this.ctx.say(`${this.nameOf(peer)} is calling on channel 16. Hold V to answer: every boat on this water hears you while V is held`, 9);
     }
   }
 
   private nameOf(peer: string): string {
     const boat = this.ctx.company().find((b) => b.peer === peer);
-    return boat?.name || boat?.boatName || 'Another boat';
+    return boat ? callName(boat) : 'Another boat';
   }
 
   /** The set's sound, once the game's own sound is running. */
@@ -285,47 +490,6 @@ export class Radio implements Feature {
     const out = this.ctx.sound.output();
     if (out) this.vhf = new Vhf(out.ctx, out.node);
     return this.vhf;
-  }
-
-  // ---- the light ---------------------------------------------------------------------------------
-
-  private show(state: ReturnType<Voice['state']> | undefined): void {
-    let kind = '';
-    let label = '';
-    let note = '';
-    if (state?.transmitting) {
-      kind = 'tx';
-      label = 'TX 16';
-      // Short, so the light stays clear of the line of text beside it.
-      note = state.raising > 0 ? `raising ${state.raising} ${state.raising === 1 ? 'boat' : 'boats'}` : '';
-    } else if (this.talkers.size) {
-      kind = 'rx';
-      label = 'RX 16';
-      note = [...this.talkers].map((p) => this.nameOf(p)).join(', ');
-    } else if (this.down && state?.mic === 'asking') {
-      kind = 'rx';
-      label = '16';
-      note = 'waiting for the microphone';
-    }
-    const key = `${kind}|${label}|${note}`;
-    const hails = document.getElementById('hails');
-    if (!kind) {
-      if (this.lightKey) this.light.remove();
-      this.lightKey = '';
-      return;
-    }
-    // The hails box drops its oldest line when it is full, which can be this one: put it back.
-    if (hails && this.light.parentNode !== hails) hails.appendChild(this.light);
-    if (key === this.lightKey) return;
-    this.lightKey = key;
-    this.light.className = `radio ${kind}`;
-    const lamp = document.createElement('i');
-    const name = document.createElement('b');
-    name.textContent = label;
-    // Names are other people's words: text, never markup.
-    const rest = document.createElement('span');
-    rest.textContent = note;
-    this.light.replaceChildren(lamp, name, ...(note ? [rest] : []));
   }
 
   // ---- everybody who is not a player ------------------------------------------------------------

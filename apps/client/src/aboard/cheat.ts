@@ -1,4 +1,6 @@
-import { STRIPS, stripContext, type StripContext } from '../data/keys';
+import { stripItems, type StripItem } from '../data/keyIcons';
+import { stripContext, type StripContext } from '../data/keys';
+import { icon } from '../ui/icons';
 import type { AboardContext, Feature } from './feature';
 
 /** Seconds the strip stays up at the start of a sail, when she first does something new, and when asked for. */
@@ -10,7 +12,8 @@ const ASKED = 600;
  * The handful of keys that matter now, across the top of the screen: for the first minute of a sail, and again for
  * a short while the first time she does something with keys of its own (a race, lying at anchor, the kayak).
  * It is a reminder, not a control: nothing on it can be pressed. The / key brings it back or puts it away.
- * The rows are data, in `data/keys.ts`.
+ * The rows are data, in `data/keys.ts`; their icons, short words and groups are `data/keyIcons.ts`. Each thing is an
+ * icon, its key caps and a word or two, and the two or three to do first are drawn brighter.
  */
 export class CheatStrip implements Feature {
   readonly id = 'cheat';
@@ -38,7 +41,16 @@ export class CheatStrip implements Feature {
   }
 
   private draw(): void {
-    this.el.innerHTML = `${STRIPS[this.context].map(([keys, what]) => `<span>${keys.map((k) => `<kbd>${k}</kbd>`).join('')}${what}</span>`).join('')}<span class="more"><kbd>/</kbd>hide</span>`;
+    const cap = (k: string): string => `<kbd>${k}</kbd>`;
+    // The icons are hidden from a screen reader: the caps and the words say it all.
+    const item = (i: StripItem): string => `<span class="it${i.first ? ' first' : ''}">${i.parts.map((p) => `${icon(p.icon, 18)}${p.keys.map(cap).join('')}`).join('')}<em>${i.label}</em></span>`;
+    const groups: StripItem[][] = [];
+    for (const i of stripItems(this.context)) {
+      const last = groups[groups.length - 1];
+      if (last && last[0].group === i.group) last.push(i);
+      else groups.push([i]);
+    }
+    this.el.innerHTML = `${groups.map((g) => `<span class="grp">${g.map(item).join('')}</span>`).join('')}<span class="grp more"><span class="it">${icon('keys', 18)}<kbd>/</kbd><em>hide</em></span></span>`;
   }
 
   private show(on: boolean, seconds: number): void {
@@ -74,7 +86,8 @@ export class CheatStrip implements Feature {
     }
     // Wait for the first lesson, if there is one, to be out of the way.
     const lesson = document.getElementById('coach');
-    if (!this.begun && (!lesson || lesson.hidden)) {
+    const primer = document.getElementById('primer');
+    if (!this.begun && (!lesson || lesson.hidden) && (!primer || primer.hidden) && !this.ctx.feature<Feature & { pending?(): boolean }>('primer')?.pending?.()) {
       this.begun = true;
       this.show(true, FIRST);
     }

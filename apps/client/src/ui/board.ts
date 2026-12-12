@@ -9,10 +9,14 @@ import { met } from '../aboard/met';
 import { residentWaters } from '../aboard/residentData';
 import { COURSES } from '../world/loadCourse';
 import { TIP_STORE, readMemory, writeMemory } from '../aboard/tipRules';
+import { groupIcon, iconOf } from '../data/keyIcons';
 import { KEY_GROUPS, isNewSince } from '../data/keys';
+import { icon } from './icons';
 import type { Logbook } from '../net/logbook';
 import { KIND_NAMES, rankOf, topEarners } from '../xp/score';
-import { account as askAccount, alone, onWeb, type Account } from '../net/platform';
+import { account as askAccount, alone, onWeb, usage as askUsage, type Account, type UsageApi } from '../net/platform';
+import { moment } from '../usage/client';
+import { WANT_UPDATES } from '../aboard/ratingRules';
 import { Store, type FeedbackEntry, type Tally } from '../net/store';
 import { mountAccountBadge } from './accountBadge';
 import { ProfilePane } from './profile';
@@ -85,6 +89,11 @@ export class Board {
   private signing: 'idle' | 'sending' | 'sent' | 'checking' = 'idle';
   private signNote = '';
   private unwatch: () => void = () => {};
+  /** Usage recording, on the website: for the line that says so and its switch. */
+  private usage: UsageApi | null = null;
+  /** "Email me about scheduled races and updates": as saved with the sign-in, and as ticked before signing in. */
+  private updates = false;
+  private wantUpdates = false;
   /** The Profile tab's own panel: name and figure. It is kept between draws, so its 3D preview is not made again. */
   private profile: ProfilePane | null = null;
 
@@ -103,6 +112,7 @@ export class Board {
       if (t.id === 'board-context') this.withContext = (t as HTMLInputElement).checked;
       if (t.id === 'board-email') this.email = t.value;
       if (t.id === 'board-code') this.code = t.value;
+      if (t.id === 'board-updates') void this.setUpdates((t as HTMLInputElement).checked);
       if (t.id === 'board-keyfind') {
         this.keyFind = t.value;
         this.filterKeys();
@@ -135,8 +145,12 @@ export class Board {
         this.signing = 'idle';
         this.code = '';
         this.signNote = a.email() ? '' : 'You are signed out.';
+        if (a.email()) moment('signin-done');
+        void this.syncUpdates();
         if (this.isOpen) this.render();
       });
+      if (a.arrival === 'signed-in') moment('signin-done');
+      void this.syncUpdates();
       // Arriving from the link in the sign-in email: say how it went.
       if (a.arrival) {
         this.signNote = a.arrival === 'expired' ? 'That sign-in link had run out or had already been used. Ask for a new one here.' : 'You are signed in.';
@@ -145,6 +159,13 @@ export class Board {
     }).catch(() => {});
     for (const link of document.querySelectorAll('[data-open-board]')) link.addEventListener('click', () => this.toggle(true, (link as HTMLElement).dataset.openBoard as Tab));
     void this.store.ready.then(() => { if (this.isOpen) this.start(); });
+    try {
+      this.wantUpdates = localStorage.getItem(WANT_UPDATES) === '1';
+    } catch { /* not remembered */ }
+    void askUsage().then((u) => {
+      this.usage = u;
+      if (u && this.isOpen && this.tab === 'profile') this.render();
+    }).catch(() => {});
     this.announce();
     // Anything else on the page can ask for the board at a tab: the "see what changed" on a tip card does.
     window.addEventListener('regatta:board', (e) => {
@@ -198,9 +219,47 @@ export class Board {
     this.el.hidden = !open;
     if (this.flash) this.flash.hidden = true;
     if (open) {
+      // The box on the rating card may have been ticked since.
+      try {
+        if (localStorage.getItem(WANT_UPDATES) === '1') this.wantUpdates = true;
+      } catch { /* as it was */ }
       this.start();
       this.render();
+      moment('board', { tab: this.tab });
     }
+  }
+
+  /** The email box. Signed in, it is saved with the account. Before that it is kept for when the sign-in completes. */
+  private async setUpdates(on: boolean): Promise<void> {
+    if (this.account?.email()) {
+      this.updates = on;
+      const ok = await this.account.setUpdates(on);
+      if (!ok) {
+        this.updates = !on;
+        this.signNote = 'That could not be saved. Check your connection and try again.';
+        if (this.isOpen) this.render();
+      }
+      return;
+    }
+    this.wantUpdates = on;
+    try {
+      if (on) localStorage.setItem(WANT_UPDATES, '1');
+      else localStorage.removeItem(WANT_UPDATES);
+    } catch { /* it lasts while the page is open */ }
+  }
+
+  /** Once signed in: a box ticked beforehand is saved with the account, and the saved answer is read back. */
+  private async syncUpdates(): Promise<void> {
+    const a = this.account;
+    if (!a?.email()) return;
+    if (this.wantUpdates && await a.setUpdates(true)) {
+      this.wantUpdates = false;
+      try {
+        localStorage.removeItem(WANT_UPDATES);
+      } catch { /* nothing kept */ }
+    }
+    this.updates = await a.updates();
+    if (this.isOpen && this.tab === 'profile') this.render();
   }
 
   /** Begin following votes and load this person's earlier notes, once. */
@@ -223,7 +282,7 @@ export class Board {
     if (!b) return;
     const d = b.dataset;
     if (d.act === 'close') this.toggle(false);
-    else if (d.tab) { this.tab = d.tab as Tab; this.note = ''; this.render(); }
+    else if (d.tab) { this.tab = d.tab as Tab; this.note = ''; this.render(); moment('board', { tab: this.tab }); }
     else if (d.kind) { this.kind = d.kind; this.render(); }
     else if (d.vote && d.item) void this.castVote(d.item, Number(d.vote));
     else if (d.area) { this.area = d.area; this.render(); }
@@ -232,7 +291,8 @@ export class Board {
     else if (d.act === 'send') void this.send();
     else if (d.act === 'copy') void this.copy();
     else if (d.act === 'signin') void this.signIn();
-    else if (d.act === 'google') void this.account?.withGoogle().then((r) => { if (!r.ok) { this.signNote = r.reason ?? 'That did not work.'; this.render(); } });
+    else if (d.act === 'notrack') { this.usage?.setOptedOut(!this.usage.optedOut); this.render(); }
+    else if (d.act === 'google') void (moment('signin-start', { how: 'google' }), this.account)?.withGoogle().then((r) => { if (!r.ok) { this.signNote = r.reason ?? 'That did not work.'; this.render(); } });
     else if (d.act === 'verify') void this.verify();
     else if (d.act === 'again') { this.signing = 'idle'; this.signNote = ''; this.code = ''; this.render(); }
     else if (d.act === 'signout') void this.account?.signOut();
@@ -249,6 +309,7 @@ export class Board {
   /** Ask for the sign-in email. */
   private async signIn(): Promise<void> {
     if (!this.account || this.signing === 'sending') return;
+    moment('signin-start', { how: 'email' });
     this.signing = 'sending';
     this.signNote = '';
     this.render();
@@ -286,6 +347,7 @@ export class Board {
       this.sent = [...this.sent, entry];
       this.draft = '';
       this.note = 'Sent. Thank you: it goes straight to the people building Regatta.';
+      moment('feedback', { kind: this.kind, ctx: this.withContext });
     } else {
       this.note = onWeb() ? 'This could not be sent. Check your connection, and on the Profile tab that you are still signed in. Or copy it and pass it on.' : 'This could not be sent from here. Copy it and pass it on to whoever shared the game with you.';
     }
@@ -400,10 +462,10 @@ export class Board {
   private keys(): string {
     const ids = notes.map((n) => n.id);
     const caps = (keys: string[]): string => keys.map((k) => (k === '+' ? '<i>+</i>' : k.length > 6 ? `<span class="gesture">${esc(k)}</span>` : `<kbd>${esc(k)}</kbd>`)).join('');
-    const groups = KEY_GROUPS.map((g) => `<section class="keygroup"><h3>${esc(g.title)}</h3>${g.note ? `<p class="lede">${esc(g.note)}</p>` : ''}
+    const groups = KEY_GROUPS.map((g) => `<section class="keygroup"><h3>${icon(groupIcon(g.id), 22)}${esc(g.title)}</h3>${g.note ? `<p class="lede">${esc(g.note)}</p>` : ''}
       <ul class="keylist">${g.rows.map((r) => {
         const fresh = isNewSince(r.since, this.seenAtLoad, ids);
-        return `<li data-find="${esc(`${r.keys.join(' ')} ${r.name} ${r.what} ${g.title}${fresh ? ' new' : ''}`.toLowerCase())}"><span class="caps">${caps(r.keys)}</span><span class="what"><b>${esc(r.name)}${fresh ? '<em class="fresh">New</em>' : ''}</b>${esc(r.what)}</span></li>`;
+        return `<li data-find="${esc(`${r.keys.join(' ')} ${r.name} ${r.what} ${g.title}${fresh ? ' new' : ''}`.toLowerCase())}">${icon(iconOf(r), 22)}<span class="caps">${caps(r.keys)}</span><span class="what"><b>${esc(r.name)}${fresh ? '<em class="fresh">New</em>' : ''}</b>${esc(r.what)}</span></li>`;
       }).join('')}</ul></section>`).join('');
     const off = this.tipsOff();
     return `<div class="keypage">
@@ -523,10 +585,17 @@ export class Board {
     if (!a) return '';
     const note = this.signNote ? `<p class="note" role="status">${esc(this.signNote)}</p>` : '';
     const address = a.email();
+    const mail = `<label class="check"><input id="board-updates" type="checkbox" ${(address ? this.updates : this.wantUpdates) ? 'checked' : ''}> Email me about scheduled races and updates</label>`;
+    const u = this.usage;
+    const recording = !u ? '' : `<p class="lede usage-note">${u.browserSaysNo
+      ? 'Your browser asks sites not to track it, so nothing about your use of the game is recorded.'
+      : u.optedOut
+        ? 'Usage recording is off on this device. <button type="button" class="link" data-act="notrack">Turn it on</button>'
+        : 'Anonymous usage is recorded to improve the game: which screens, boats and keys are used and for how long. Never what you type, and never your name or address. <button type="button" class="link" data-act="notrack">Turn it off</button>'}</p>`;
     if (address) {
       return `<section class="signin"><h3>Your account</h3>
-        <p class="lede">Signed in as <b>${esc(address)}</b>. Your logbook, your votes and the feedback you send go with this address. Other people are shown only your skipper name, your boat and your logbook.</p>${note}
-        <div class="row"><button type="button" data-act="signout">Sign out</button></div></section>`;
+        <p class="lede">Signed in as <b>${esc(address)}</b>. Your logbook, your votes and the feedback you send go with this address. Other people are shown only your skipper name, your boat and your logbook.</p>${mail}${note}
+        <div class="row"><button type="button" data-act="signout">Sign out</button></div>${recording}</section>`;
     }
     if (this.signing === 'sent' || this.signing === 'checking') {
       const code = a.codes
@@ -536,7 +605,7 @@ export class Board {
       return `<section class="signin"><h3>Sign in</h3>
         <p class="lede">An email with a sign-in link is on its way to <b>${esc(this.email.trim())}</b>. Open the link on this device and you are signed in. It can take a minute, and it may land in the junk folder.</p>
         ${code}${note}
-        <div class="row"><button type="button" data-act="again">Use a different address</button></div></section>`;
+        <div class="row"><button type="button" data-act="again">Use a different address</button></div>${recording}</section>`;
     }
     const sending = this.signing === 'sending';
     return `<section class="signin"><h3>Sign in</h3>
@@ -544,7 +613,7 @@ export class Board {
       ${a.google() ? '<div class="row"><button type="button" class="primary" data-act="google">Continue with Google</button></div><p class="lede">Or use any email address:</p>' : ''}
       <label for="board-email">Email address</label>
       <div class="row"><input id="board-email" type="text" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" value="${esc(this.email)}"><button type="button" class="${a.google() ? '' : 'primary'}" data-act="signin" ${sending ? 'disabled' : ''}>${sending ? 'Sending' : 'Email me a sign-in link'}</button></div>
-      ${note}</section>`;
+      ${mail}${note}${recording}</section>`;
   }
 
   private render(): void {
