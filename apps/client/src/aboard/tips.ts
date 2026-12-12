@@ -4,7 +4,7 @@ import { ALL_KEYS } from '../data/keys';
 import { alone, onWeb } from '../net/platform';
 import { rankOf } from '../xp/score';
 import type { AboardContext, Feature } from './feature';
-import { TIP_SECONDS, TIP_STORE, TipPicker, busy, emptySnap, readMemory, tipText, unread, whatsNew, writeMemory, type Snap, type Tip, type TipIcon } from './tipRules';
+import { TIP_SECONDS, TIP_STORE, TipPicker, busy, emptySnap, readMemory, tipText, tipTitle, unread, whatsNew, writeMemory, type Snap, type Tip, type TipIcon } from './tipRules';
 import { TIPS } from './tipTable';
 import { VhfLight } from './vhfLight';
 
@@ -89,6 +89,9 @@ export class Tips implements Feature {
   private hitAt = -1e9;
   private night = false;
   private nightAt = -1e9;
+  /** The other players' boats seen so far, and the one that arrived last. */
+  private readonly known = new Set<string>();
+  private newest = '';
 
   constructor(private readonly ctx: AboardContext) {
     this.picker = new TipPicker(TIPS, readMemory(saved(TIP_STORE)));
@@ -220,7 +223,8 @@ export class Tips implements Feature {
       head.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[tip.icon]}</svg>`);
     }
     const title = document.createElement('b');
-    title.textContent = tip.title;
+    // A title can carry another skipper's name: text, never markup.
+    title.textContent = tipTitle(tip, this.snap);
     head.append(title);
     if (tip.keys.length) head.append(caps(tip.keys));
 
@@ -268,7 +272,7 @@ export class Tips implements Feature {
       this.take(true);
       this.ctx.say('No more tips. The Keys tab of the board (B) turns them back on', 6);
     } else if (tip) {
-      if (!this.byHand) this.picker.finish(tip.id);
+      if (!this.byHand) this.picker.dismiss(tip);
       this.take(true);
       if (act === 'news') window.dispatchEvent(new CustomEvent('regatta:board', { detail: 'news' }));
     }
@@ -327,6 +331,15 @@ export class Tips implements Feature {
     const boats = ctx.company();
     let nearBoat = Infinity;
     let boatName = '';
+    // Whoever came on the water last is the one to say hello to.
+    for (const peer of this.known) if (!boats.some((b) => b.peer === peer)) this.known.delete(peer);
+    for (const b of boats) {
+      if (this.known.has(b.peer)) continue;
+      this.known.add(b.peer);
+      this.newest = b.peer;
+    }
+    const newcomer = boats.find((b) => b.peer === this.newest) ?? boats[0];
+    const skipper = newcomer ? (newcomer.name || newcomer.boatName || '').slice(0, 24) : '';
     for (const b of boats) {
       const d = Math.hypot(b.x - s.x, b.y - s.y);
       if (d < nearBoat) {
@@ -381,7 +394,7 @@ export class Tips implements Feature {
       voice: this.voice, shared: this.shared,
       sails: totals.sails, hours: totals.hours, races: totals.races, rank: rankOf(totals.xp).index, xpGained: totals.xp - this.xpAtStart,
       lesson: this.lessonSeen, news: this.news,
-      company: boats.length, nearBoat, boatName, trafficCalls: this.trafficCalls,
+      company: boats.length, nearBoat, boatName, skipper, trafficCalls: this.trafficCalls,
       racing, raceOffered: !!race && race.call === null && race.offers.size > 0, countdown: racing ? race.countdown : null, raceDone: this.raceDone,
       power: !!sim.boat.power, windKt, twaDeg: twa, heelDeg: Math.abs(s.heel) * R2D, speedKt,
       reef: s.reef, reefs: Math.max(0, ctx.spec.sails.main.reefs.length - 1), hasSpin: !!ctx.spec.sails.spinnaker, spin: s.spin,

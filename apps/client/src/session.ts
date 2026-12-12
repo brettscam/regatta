@@ -331,6 +331,9 @@ export class Session {
       },
     };
     this.features = createFeatures(this.aboard);
+    // radio: a skipper the player has muted is not read either.
+    const radio = this.features.find((f) => f.id === 'radio') as (Feature & { isMuted?(peer: string, userId?: string): boolean }) | undefined;
+    this.fleet.muted = (peer, userId) => radio?.isMuted?.(peer, userId) ?? false;
     this.residents = this.features.find((f): f is Residents => f.id === 'residents') ?? null;
     this.powerboat = this.features.find((f): f is Powerboat => f.id === 'powerboat') ?? null;
   }

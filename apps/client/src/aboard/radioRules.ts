@@ -23,7 +23,7 @@ const UNSEEN = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿￹-￻]/g;
 export function cleanText(raw: unknown, most = HAIL_MOST): string {
   if (typeof raw !== 'string') return '';
   // Cut first, so a very long string costs nothing to clean.
-  const text = raw.slice(0, most * 8).replace(/\s+/g, ' ').replace(UNSEEN, '').trim();
+  const text = raw.slice(0, most * 8).replace(/[\t\n\v\f\r]+/g, ' ').replace(UNSEEN, '').replace(/\s+/g, ' ').trim();
   // By whole characters: half of a pair is not left on the end.
   const chars = Array.from(text);
   return (chars.length > most ? chars.slice(0, most).join('') : text).trim();

@@ -16,6 +16,10 @@ const sailing = (s: Snap): boolean => s.hold === 'none' && !s.tender && !s.agrou
 /** Under way in a boat that has sails: the tips about sails, tacking and racing are for her only. */
 const underSail = (s: Snap): boolean => sailing(s) && !s.power;
 const other = (s: Snap): string => s.boatName || 'Another boat';
+/** Who to say hello to: the skipper's own name where she gave one. */
+const hello = (s: Snap): string => s.skipper || s.boatName || 'Another skipper';
+/** A name cut to fit a card's title. */
+const short = (name: string): string => (name.length > 16 ? `${name.slice(0, 15).trimEnd()}…` : name);
 /** The tender she carries, as the skipper would call it: the skiff is the dinghy. */
 const dinghy = (s: Snap): string => (s.tenderName === 'Skiff' ? 'dinghy' : s.tenderName.toLowerCase());
 
@@ -61,17 +65,20 @@ export const TIPS: Tip[] = [
   },
 
   // ---- other people: the radio, hails and races ------------------------------------------------------
+  // Somebody real has come on the water: the one moment the radio is for. News each time, so it is not retired by
+  // being acted on (`again`); the cooldown keeps it to once a sail. The ids are new so that a device which learned
+  // V from the older tip is still told who has come on.
   {
-    id: 'company-radio', icon: 'radio', title: 'You have company', keys: ['V', 'Enter'], priority: 95, max: 3, cooldown: DAY / 4, hold: 5, secs: 22,
-    text: (s) => `${other(s)} is on this water with you. Hold V and talk: every boat here hears you on channel 16. Let go to listen. Enter types a message instead.`,
+    id: 'radio-hello', icon: 'radio', title: (s) => `${short(hello(s))} is on the radio`, keys: ['V', 'Enter'], again: true, priority: 95, max: 99, cooldown: 1200, hold: 5, secs: 24,
+    text: (s) => `Hold V to say hello. ${s.company > 1 ? `All ${s.company} skippers on this water hear` : 'They hear'} you on channel 16 while V is down; let go to listen. The first time, your browser asks for the microphone so they can hear you. No microphone? Enter sends a message.`,
     when: (s) => s.voice && s.company > 0,
-    done: ['KeyV'],
+    ack: ['KeyV', 'Enter'],
   },
   {
-    id: 'company-hail', icon: 'radio', title: 'You have company', keys: ['Enter'], priority: 95, max: 3, cooldown: DAY / 4, hold: 5, secs: 22,
-    text: (s) => `${other(s)} is on this water with you. Press Enter, type a message and press Enter again: every boat here reads it. To talk by voice, sail on the website, ${SITE}, and hold V.`,
+    id: 'radio-hello-text', icon: 'radio', title: (s) => `${short(hello(s))} is on the radio`, keys: ['Enter', 'Tab'], again: true, priority: 95, max: 99, cooldown: 1200, hold: 5, secs: 24,
+    text: (s) => `Press Enter to say hello: type a message, or press the up arrow for a ready-made one, then Enter again. ${s.company > 1 ? `All ${s.company} skippers here read` : 'They read'} it. Tab shows who is on. To talk by voice, sail on the website, ${SITE}, and hold V.`,
     when: (s) => !s.voice && s.shared && s.company > 0,
-    done: ['Enter'],
+    ack: ['Enter', 'Tab'],
   },
   {
     id: 'radio-call', icon: 'radio', title: 'That was the radio', keys: ['Shift', '+', 'V'], priority: 60,
