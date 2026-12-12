@@ -456,8 +456,8 @@ export class Fleet {
       }
       const report = { ...this.extra(), ...(wire as unknown as Record<string, unknown>) };
       this.room.presence(report).catch(() => {});
-      // The roll call takes a few of the same fields, and passes them on seldom.
-      this.roll?.report({ cs: report.cs, x: Math.round(wire.x), y: Math.round(wire.y), c: wire.c, s: wire.s, t: Math.round(wire.t), sk: wire.sk, nm: wire.nm, hd: report.hd, rj: report.rj });
+      // The roll call takes a few of the same fields, with her id in this room, and passes them on seldom.
+      this.roll?.report({ p: this.room.peers().find((p) => p.sameTab)?.peer, cs: report.cs, x: Math.round(wire.x), y: Math.round(wire.y), c: wire.c, s: wire.s, t: Math.round(wire.t), sk: wire.sk, nm: wire.nm, hd: report.hd, rj: report.rj });
     }
 
     let ahead = 0;

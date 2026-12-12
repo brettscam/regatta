@@ -19,8 +19,10 @@ import { callName, type Sighting } from './sighting';
 
 const R2D = 180 / Math.PI;
 const KT = 0.514444;
-/** A report older than this is run on along its course by no more than this many seconds. */
-const RUN_ON = 20;
+/** A report is run on along its course by no more than this: it is as far as `fleet.ts` runs a boat on when drawing her. */
+const RUN_ON = 2.5;
+/** A position from the seldom-renewed roll call older than this is not good enough to put a boat beside. */
+const TOO_OLD = 10;
 /** The radius kept clear round the start of a race. */
 const START_AREA = 350;
 
@@ -61,6 +63,8 @@ export function fleetClock(sightings: readonly Sighting[], limit: number): numbe
 export function startBeside(args: BesideArgs): BesideStart | null {
   const { sightings, world, spec } = args;
   if (!sightings.length) return null;
+  // Not knowing where a boat is to within a hull or two, nobody is put near her.
+  if (sightings.some((s) => s.approx && s.age > TOO_OLD)) return null;
   const clock = fleetClock(sightings, world.seasonLength);
   if (clock !== null) world.startOffset = clock;
   const season = world.seasonTime(0);

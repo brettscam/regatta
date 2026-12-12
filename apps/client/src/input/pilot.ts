@@ -245,7 +245,8 @@ export class Pilot {
     if (!s.maneuver) this.mode = s.helmMode as PilotMode;
     if (s.routeTurns !== this.turns) {
       this.turns = s.routeTurns;
-      this.hooks.say(Math.abs(this.sim.out.twa) < Math.PI / 2 ? 'Pilot: tacking for the mark' : 'Pilot: gybing for the mark');
+      const whom = follow ? follow.name : 'the mark';
+      this.hooks.say(Math.abs(this.sim.out.twa) < Math.PI / 2 ? `Pilot: tacking for ${whom}` : `Pilot: gybing for ${whom}`);
     }
     if (s.helmMode === 'route' && !s.maneuver && follow) {
       const d = Math.hypot(follow.x - s.x, follow.y - s.y);

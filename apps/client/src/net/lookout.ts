@@ -70,11 +70,27 @@ export class Lookout {
     for (const e of this.roll?.boats() ?? []) {
       const s = readSighting(e.peer, e.presence, (now - e.updatedAt) / 1000, this.waters);
       if (!s || (!this.roll!.lasting && s.age > STALE)) continue;
-      if (close.length && s.water === this.roomWater) continue;
+      // A boat the room has heard is listed from there. The roll entry names her id in her water's room (`p`).
+      if (close.some((c) => c.peer === e.presence.p)) continue;
+      if (this.roll!.lasting) s.approx = true;
       out.push(s);
     }
     out.push(...close);
     return water ? out.filter((s) => s.water === water) : out;
+  }
+
+  /**
+   * Wait until the boats on one water are being heard as they move, or a few seconds have gone by. For casting off
+   * beside them straight from a page that was not looking at that water. Resolves at once where the roll is already exact.
+   */
+  async closeUp(water: string, most = 4000): Promise<void> {
+    this.watch(water);
+    const until = Date.now() + most;
+    while (Date.now() < until) {
+      const here = this.sightings(water);
+      if (!here.length || !here.some((s) => s.approx)) return;
+      await new Promise((r) => setTimeout(r, 200));
+    }
   }
 
   /** Called when who is out changes: a count or a name, not a position. */

@@ -30,6 +30,11 @@ export interface Sighting {
   call: unknown;
   /** Seconds since she was heard. */
   age: number;
+  /**
+   * True when this came from a roll call that is renewed seldom (the website's): good for saying who is out, not
+   * for knowing where she is to within a boat length once it is more than a few seconds old.
+   */
+  approx?: boolean;
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

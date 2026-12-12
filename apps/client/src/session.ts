@@ -663,10 +663,12 @@ export class Session {
     // One wind for everyone on the water: the hardest blow anyone brought with them.
     for (const b of fleet.boats) if (b.windBoost > world.windBoost) world.windBoost = b.windBoost;
     if (fleet.adoptClock !== null) {
-      world.startOffset += fleet.adoptClock - world.seasonTime(sim.state.t);
+      const moved = fleet.adoptClock - world.seasonTime(sim.state.t);
+      world.startOffset += moved;
       fleet.adoptClock = null;
       const time = world.dateAt(sim.state.t).toLocaleTimeString('en-GB', { timeZone: stage.course.timeZone, hour: '2-digit', minute: '2-digit', hour12: false });
-      hud.raiseAlarm(`Other boats are out. You have joined their time of day: ${time}`, 7);
+      // A boat started beside the fleet took up its clock as she was placed: there is nothing new to tell her.
+      if (Math.abs(moved) > 5) hud.raiseAlarm(`Other boats are out. You have joined their time of day: ${time}`, 7);
     }
     if (this.sharing) {
       this.paused = false;

@@ -245,7 +245,7 @@ function begin(): void {
     fixed: placeFixed(),
     onJoinFleet: (water) => {
       // Her own boat and name, on the water where the others are, beside them.
-      void useCourse(water).catch(() => {}).then(() => castOff({ ...settle({ ...last, spot: undefined, time: undefined }), fleet: data.about.id === water }));
+      void useCourse(water).catch(() => {}).then(() => lookout.closeUp(water)).then(() => castOff({ ...settle({ ...last, spot: undefined, time: undefined }), fleet: data.about.id === water }));
     },
     onBoard: (tab) => board.toggle(true, tab),
     // A second way to play is added here: { id, title, say, open }. See `HomeMode` in ui/home.ts.
