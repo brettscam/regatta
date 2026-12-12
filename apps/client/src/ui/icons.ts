@@ -6,7 +6,7 @@
  *
  * The sailing ones show what happens, not a thing: `mainIn` is the boat from above with her boom hauled to the
  * middle and an arrow pointing in; `tack` is her track swinging through the wind's arrow.
- * Parts drawn faint (`class="f"`) are the setting: the hull under a sail, the sail that is not the one meant.
+ * Parts drawn faint (`class="f"`) are the setting: the hull under a sail.
  *
  * A new icon is a new line here. Which key gets which icon is `data/keyIcons.ts`.
  */
@@ -33,9 +33,11 @@ export const ICONS = {
   /** Jib eased. */
   jibOut: `${HULL}<path d="M12 3c2.2 2.4 4.3 5.1 6.3 8.4M16.8 16h5.2M19.7 13.7 22 16l-2.3 2.3"/>`,
   /** The mainsail: the big one behind the mast. */
-  mainsail: `${SIDE}<path d="M12.7 4.5c3.3 3.6 5.3 7.9 5.9 12.3h-5.9z"/><path class="f" d="M9.3 6.5c-2.2 3-3.6 6.4-4.1 10.3h4.1z"/>`,
+  mainsail: `${SIDE}<path d="M12.7 4.5c3.3 3.6 5.3 7.9 5.9 12.3h-5.9z"/>`,
   /** The jib: the one in front of the mast. */
-  jib: `${SIDE}<path class="f" d="M12.7 4.5c3.3 3.6 5.3 7.9 5.9 12.3h-5.9z"/><path d="M9.3 6.5c-2.2 3-3.6 6.4-4.1 10.3h4.1z"/>`,
+  jib: `${SIDE}<path d="M9.3 6.5c-2.2 3-3.6 6.4-4.1 10.3h4.1z"/>`,
+  /** A boat under sail, both sails set. */
+  sailboat: `${SIDE}<path d="M12.7 4.5c3.3 3.6 5.3 7.9 5.9 12.3h-5.9zM9.3 6.5c-2.2 3-3.6 6.4-4.1 10.3h4.1z"/>`,
   /** Tacking: the wind blows down the page and her track swings up through it onto the other side. */
   tack: '<path d="M12 2v6.6M9.4 6l2.6 2.6L14.6 6M4.5 21.5c.4-5.6 3.3-8.8 7.5-8.8s7.1 3.2 7.5 8.8M17 18.9l2.5 2.6 2.4-2.8"/>',
   /** Reefing: the bottom of the mainsail tied down, less sail left up. */

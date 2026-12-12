@@ -473,7 +473,7 @@ body.lobby .night { display: none; }
 .cheat .grp + .grp { border-left: 1px solid rgba(238, 243, 244, 0.16); }
 .cheat .it { display: inline-flex; align-items: center; gap: 4px; }
 .cheat .it em { font-style: normal; margin-left: 2px; }
-.cheat .ico { flex: none; color: rgba(238, 243, 244, 0.7); }
+.cheat .ico { flex: none; color: rgba(238, 243, 244, 0.86); }
 .cheat kbd + .ico { margin-left: 5px; }
 .cheat kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 5px; font: inherit; font-size: 11.5px; font-weight: 600; color: var(--ink); background: rgba(238, 243, 244, 0.1); border: 1px solid rgba(238, 243, 244, 0.3); border-bottom-width: 2px; border-radius: 5px; }
 /* The two or three to do first. */
@@ -481,13 +481,16 @@ body.lobby .night { display: none; }
 .cheat .first .ico { color: var(--amber); }
 .cheat .first kbd { background: rgba(255, 196, 107, 0.16); border-color: rgba(255, 196, 107, 0.6); }
 .cheat .more { color: var(--dim); }
-/* The faint part of an icon: the hull under a sail, the sail that is not the one meant. */
-.ico .f { opacity: 0.45; }
+/* The faint part of an icon: the hull under a sail. */
+.ico .f { opacity: 0.55; }
 body.lobby .cheat { display: none; }
-@media (max-width: 1340px) { .cheat { left: 50%; top: auto; bottom: calc(var(--edge-bottom) + 210px); max-width: calc(100% - 32px); } }
+/* With icons the row is about 960 px long: it goes across the top only where that fits between the instruments and the clock. */
+@media (max-width: 1700px) { .cheat { left: 50%; top: auto; bottom: calc(var(--edge-bottom) + 210px); max-width: calc(100% - 32px); } }
+/* A narrow window: closer together, and without the reminder of its own key, so the rest stays on one row at 900 px. */
+@media (max-width: 1040px) { .cheat .grp { gap: 10px; padding: 0 9px; } .cheat .more { display: none; } }
 
 /* ---- how she sails: the first sail's one card. Down the left, clear of the boat it is about. ---------- */
-.primer { z-index: 3; left: var(--edge-left); bottom: calc(var(--edge-bottom) + 112px); width: min(446px, calc(100% - 32px)); display: flex; align-items: center; gap: 6px 10px; padding: 10px 14px 10px 6px; background: rgba(9, 18, 24, 0.88); border-color: rgba(255, 196, 107, 0.5); border-radius: 12px; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.3); animation: primer-in 0.3s ease-out; transition: border-color 0.3s ease; }
+.primer { z-index: 3; left: var(--edge-left); bottom: calc(var(--edge-bottom) + 112px); width: min(466px, calc(100% - 32px)); display: flex; align-items: center; gap: 6px 10px; padding: 10px 14px 10px 6px; background: rgba(9, 18, 24, 0.88); border-color: rgba(255, 196, 107, 0.5); border-radius: 12px; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.3); animation: primer-in 0.3s ease-out; transition: border-color 0.3s ease; }
 @keyframes primer-in { from { opacity: 0; } to { opacity: 1; } }
 .primer.done { border-color: #86dba8; }
 .primer-boat { flex: none; color: var(--ink); }
@@ -523,7 +526,6 @@ body.lobby .primer, body:has(#readout.hidden) .primer { display: none; }
   .primer .what { font-size: 12px; }
   .primer header span, .primer footer span { display: none; }
   .primer footer { justify-content: flex-end; }
-}
 }
 
 /* The race panel's three parts stack like the single column they replaced. */

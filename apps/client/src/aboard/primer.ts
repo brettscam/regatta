@@ -49,7 +49,7 @@ const ROWS: Array<{ step: PrimerStep; name: string; what: string; keys: Array<{ 
 ];
 
 /** The boat from above, bow up, in the icons' own line. The wind, the boom and the jib are turned to match the real ones. */
-const DIAGRAM = `<svg class="primer-boat" viewBox="4 8 142 156" width="128" height="141" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Your boat from above, with the wind and her two sails as they are now">
+const DIAGRAM = `<svg class="primer-boat" viewBox="4 8 142 156" width="146" height="160" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Your boat from above, with the wind and her two sails as they are now">
   <path class="f" d="M75 26c15 20 21 45 20 73l-5 41H60l-5-41c-1-28 5-53 20-73z"/>
   <g data-part="steer" class="f"><circle cx="75" cy="124" r="7"/><path d="M75 114v20M65 124h20"/></g>
   <g data-part="jib"><path d="M75 28c3 13 4 26 3 40"/></g>

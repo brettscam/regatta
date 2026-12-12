@@ -113,7 +113,7 @@ export function isUnmapped(row: Named): boolean {
 }
 
 /** The icon over each group of the Keys tab, by the group's id. */
-const BY_GROUP: Record<string, IconId> = { sailing: 'mainsail', racing: 'race', anchor: 'anchor', views: 'eye', power: 'engine', help: 'clock' };
+const BY_GROUP: Record<string, IconId> = { sailing: 'sailboat', racing: 'race', anchor: 'anchor', views: 'eye', power: 'engine', help: 'clock' };
 
 export function groupIcon(id: string): IconId {
   return BY_GROUP[id] ?? ANY_KEY;
@@ -168,7 +168,7 @@ const BY_TIP: Record<string, IconId> = {
 
 /** The drawings the tip table names (`TipIcon` in `tipRules.ts`), in this family. */
 const BY_TIP_DRAWING: Record<string, IconId> = {
-  helm: 'wheel', sail: 'mainsail', keys: 'keys', boats: 'boats', radio: 'radio', flag: 'race', anchor: 'anchor', shore: 'ashore', moon: 'moon',
+  helm: 'wheel', sail: 'sailboat', keys: 'keys', boats: 'boats', radio: 'radio', flag: 'race', anchor: 'anchor', shore: 'ashore', moon: 'moon',
   fish: 'fish', engine: 'engine', tow: 'tow', chart: 'chart', wind: 'wind', star: 'star', news: 'board', kayak: 'tender',
 };
 
