@@ -503,7 +503,7 @@ body.lobby .cheat { display: none; }
 .primer header b { font-size: 15px; font-weight: 600; }
 .primer header span { font-size: 12px; color: var(--amber); }
 .primer ul { list-style: none; margin: 0; padding: 0; display: grid; }
-.primer li { display: grid; grid-template-columns: 104px minmax(0, 1fr) 16px; align-items: center; gap: 10px; padding: 5px 0; border-top: 1px solid rgba(238, 243, 244, 0.1); }
+.primer li { display: grid; grid-template-columns: 116px minmax(0, 1fr) 16px; align-items: center; gap: 10px; padding: 5px 0; border-top: 1px solid rgba(238, 243, 244, 0.1); }
 .primer .caps { display: inline-flex; align-items: center; gap: 4px; }
 .primer .caps .ico { flex: none; color: var(--amber); }
 .primer .caps kbd + .ico { margin-left: 5px; }
