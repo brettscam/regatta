@@ -79,6 +79,12 @@ export const KEY_GROUPS: KeyGroup[] = [
     { keys: [','], name: 'Throttle down', since: 'v21', what: 'One step back: down to neutral, then astern slow and astern full. Astern is weak, and she steers badly backwards.' },
     { keys: ['.', ','], name: 'A powerboat\'s throttle', what: 'The centre console has no sails: the same two keys work a lever with sixteen positions ahead, from idling in gear to wide open, and hold to run it up or down. It stops in neutral on the way through. A and D turn the wheel, and with it the outboard: out of gear she hardly steers. In a sea the comma key is the one that looks after her.' },
   ] },
+  { id: 'stereo', title: 'The stereo', note: 'A few tapes aboard, for a long reach. On the website only: the music is played by YouTube\'s own player, which shows on the stereo\'s screen while it is on. Nobody else on the water hears it.', rows: [
+    { keys: [';'], name: 'Stereo', what: 'On or off. Its screen comes up in the corner beside the chart while it plays, and goes away when you switch it off. The music drops under the radio.' },
+    { keys: ['\''], name: 'Next tape', what: 'The next song. With the stereo off, this switches it on.' },
+    { keys: ['Shift', '+', '\''], name: 'Previous tape', what: 'The song before.' },
+    { keys: ['Shift', '+', ';'], name: 'Stereo volume', what: 'Turns the knob one stop: quarter, half, three quarters, full, and round again. It also follows the game\'s own sound.' },
+  ] },
   { id: 'help', title: 'Time, and getting unstuck', rows: [
     { keys: ['U'], name: 'Tow', since: 'v10', what: 'Run aground? This tows you back to deep water.' },
     { keys: ['Space'], name: 'Pause', what: 'Only when you are alone on the water.' },

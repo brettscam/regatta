@@ -19,6 +19,7 @@ import { SeamanshipPoints } from './seamanship';
 import { CrabPots } from './pots';
 import { Radio } from './radio';
 import { Residents } from './residents';
+import { Stereo } from './stereo';
 import { Tips } from './tips';
 import { Powerboat } from './powerboat';
 import { Tow } from './tow';
@@ -55,6 +56,8 @@ export function createFeatures(ctx: AboardContext): Feature[] {
     new Guide(ctx),
     new CheatStrip(ctx),
     new Radio(ctx),
+    // The stereo: ; and ' are its own keys and it gives no status. Off until asked for, and it plays on the website only.
+    new Stereo(ctx),
     new Wildlife(ctx),
     // The boats that live here take no keys. Their status (a race to the next point) comes after everything the player does herself.
     new Residents(ctx),
