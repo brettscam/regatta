@@ -177,6 +177,27 @@ export function followPoint(she: { x: number; y: number; heading: number; sog: n
 }
 
 /**
+ * The point to steer for from where she is. It is the point astern of the boat followed, unless the straight line
+ * there would take her across that boat (she is coming from ahead of her): then it is a point off to one side, the
+ * side she is already on, so that she rounds up astern instead of sailing through her.
+ */
+export function followFrom(me: { x: number; y: number }, she: { x: number; y: number; heading: number; sog: number; cog: number }, astern = FOLLOW_ASTERN): { x: number; y: number } {
+  const p = followPoint(she, astern);
+  const dx = p.x - me.x;
+  const dy = p.y - me.y;
+  const l2 = dx * dx + dy * dy;
+  if (l2 < 1) return p;
+  const k = ((she.x - me.x) * dx + (she.y - me.y) * dy) / l2;
+  if (k <= 0 || k >= 1) return p;
+  const off = Math.hypot(she.x - me.x - dx * k, she.y - me.y - dy * k);
+  if (off > 80) return p;
+  // Which side of her track she is on: positive to starboard of the boat followed.
+  const dir = she.sog > 0.5 ? she.cog : she.heading;
+  const side = (me.x - she.x) * Math.cos(dir) - (me.y - she.y) * Math.sin(dir) >= 0 ? 1 : -1;
+  return { x: she.x + Math.cos(dir) * side * astern, y: she.y - Math.sin(dir) * side * astern };
+}
+
+/**
  * Who to follow next when the player asks: the nearest first, then each further boat in turn, then nobody.
  * @param following the peer followed now, or null
  * @returns the next peer, or null to stop

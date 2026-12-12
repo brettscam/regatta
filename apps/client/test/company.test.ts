@@ -4,7 +4,7 @@ import {
   startSpeed, type Mover, type PlaceInput,
 } from '../src/company/placement';
 import {
-  arrivalLine, busiest, callName, companyLine, distanceText, followPoint, listNames, nearest, nextToFollow, outLine, rangeTo, readSighting, tally,
+  arrivalLine, busiest, callName, companyLine, distanceText, followFrom, followPoint, listNames, nearest, nextToFollow, outLine, rangeTo, readSighting, tally,
   tallyKey, whereShort, whereText, HELLO_WITHIN, type Sighting,
 } from '../src/company/sighting';
 import { HUMAN, humanName } from '../src/company/human';
@@ -284,6 +284,18 @@ describe('following a boat', () => {
     expect(q.y).toBeCloseTo(-150);
   });
 
+  it('goes round her, not through her, when coming from ahead', () => {
+    const she = { x: 0, y: 0, heading: 0, cog: 0, sog: 3 };
+    // Dead ahead of her and a little to starboard: the straight line to the point astern runs down her side.
+    const p = followFrom({ x: 20, y: 600 }, she);
+    expect(p.x).toBeCloseTo(150);
+    expect(p.y).toBeCloseTo(0);
+    expect(followFrom({ x: -20, y: 600 }, she).x).toBeCloseTo(-150);
+    // From astern, or well off to one side, the point astern is steered for directly.
+    expect(followFrom({ x: 0, y: -600 }, she)).toEqual(followPoint(she));
+    expect(followFrom({ x: 500, y: 300 }, she)).toEqual(followPoint(she));
+  });
+
   it('steps from the nearest boat outward, then stops', () => {
     const boats = [{ peer: 'far', x: 5000, y: 0 }, { peer: 'near', x: 100, y: 0 }, { peer: 'mid', x: 900, y: 0 }];
     const me = { x: 0, y: 0 };
@@ -318,5 +330,73 @@ describe('the roll call of who is out, on the website', () => {
   it('never costs the project more than two messages a second, however many are out', () => {
     for (const n of [8, 12, 20, 30]) expect(cost(n, n)).toBeLessThanOrEqual(2.0001);
     expect(lobbyGap(500)).toBe(LOBBY_SLOWEST);
+  });
+});
+
+// ---- the pilot following a boat ---------------------------------------------------------------------
+
+import { Sim, D2R as SIM_D2R, KT as SIM_KT, type BoatSpec, type Environment } from '@slack-tide/sim';
+import boatJson from '../../../boats/sloop38.json';
+import { Pilot, type FollowTarget } from '../src/input/pilot';
+import type { Passage } from '../src/ui/passage';
+import { FOLLOW_ASTERN } from '../src/company/sighting';
+
+describe('the route pilot following a boat', () => {
+  const spec = boatJson as unknown as BoatSpec;
+  // Wind from the north, 12 knots, no stream.
+  const env: Environment = { sample: () => ({ windDir: 0, windSpeed: 12 * SIM_KT, currentX: 0, currentY: 0 }) };
+  const passage = { marks: [], nextIndex: 0, legOrigin: { x: 0, y: 0 } } as unknown as Passage;
+
+  function chase(leaderKt: number, seconds: number) {
+    // The leader reaches east from 400 m ahead and 150 m to one side.
+    const leader = { x: 400, y: 150, heading: 90 * SIM_D2R, cog: 90 * SIM_D2R, sog: leaderKt * SIM_KT };
+    const sim = new Sim(spec, env, { x: 0, y: 0, headingDeg: 90, speedKt: 5 });
+    sim.trimForWind();
+    sim.setHelm('wind');
+    sim.setCrewTrim(true);
+    const said: string[] = [];
+    const follow = (): FollowTarget => ({ name: 'Scott', ...followPoint(leader), cog: leader.cog, sog: leader.sog });
+    const pilot = new Pilot(sim, passage, { say: (t) => said.push(t), alarm: (t) => said.push(t), follow });
+    expect(pilot.followNow()).toBe(true);
+    expect(sim.state.helmMode).toBe('route');
+    let closest = Infinity;
+    const gap = () => Math.hypot(leader.x - sim.state.x, leader.y - sim.state.y);
+    const start = gap();
+    for (let t = 0; t < seconds; t += 0.5) {
+      sim.advance(0.5);
+      leader.x += Math.sin(leader.cog) * leader.sog * 0.5;
+      leader.y += Math.cos(leader.cog) * leader.sog * 0.5;
+      pilot.update();
+      closest = Math.min(closest, gap());
+    }
+    return { sim, pilot, said, start, end: gap(), closest, leader };
+  }
+
+  it('closes on a slower boat and settles astern of her without running her down', () => {
+    const r = chase(4, 900);
+    expect(r.start).toBeGreaterThan(400);
+    expect(r.end).toBeLessThan(r.start);
+    expect(r.end).toBeLessThan(FOLLOW_ASTERN + 200);
+    expect(r.closest).toBeGreaterThan(40);
+    expect(r.pilot.engaged).toBe(true);
+    expect(r.pilot.tag()).toMatch(/Scott/);
+  });
+
+  it('stops up with a boat that is lying stopped, and says so', () => {
+    const r = chase(0, 600);
+    expect(r.said.some((t) => /Up with Scott/.test(t))).toBe(true);
+    expect(r.sim.state.helmMode).toBe('heading');
+    expect(r.closest).toBeGreaterThan(40);
+  });
+
+  it('is set to follow when next engaged if the helm is in hand', () => {
+    const sim = new Sim(spec, env, { x: 0, y: 0, headingDeg: 90, speedKt: 5 });
+    sim.setHelm('hand', 0);
+    const pilot = new Pilot(sim, passage, { say: () => {}, alarm: () => {}, follow: () => ({ name: 'Scott', x: 500, y: 0, cog: 0, sog: 2 }) });
+    expect(pilot.followNow()).toBe(false);
+    expect(pilot.mode).toBe('route');
+    pilot.toggle();
+    expect(sim.state.helmMode).toBe('route');
+    expect(sim.state.routeX).toBe(500);
   });
 });

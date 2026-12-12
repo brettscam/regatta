@@ -32,6 +32,8 @@ const FOLLOW_SLACK = 40;
 const ON_STATION = 60;
 /** And goes back to steering for the point when it has drifted this far off. */
 const OFF_STATION = 200;
+/** Or when she has run this far ahead of it: she is the faster boat, and turns back rather than sail up the other's stern. */
+const OVERRUN = 50;
 /** Up with a stopped boat inside this: the pilot stops there. */
 const ARRIVED = 90;
 
@@ -157,6 +159,20 @@ export class Pilot {
     else this.hooks.say(`Pilot set to hold ${MODE_NAME[this.mode]}. P engages it`);
   }
 
+  /**
+   * A boat has been picked to follow. If the pilot is steering it changes over to her now, at the level it is at;
+   * if not, it is set to do so when it is next engaged.
+   * @returns true when the pilot is now steering for her
+   */
+  followNow(): boolean {
+    if (!this.engaged || this.sim.state.hold !== 'none') {
+      this.mode = 'route';
+      return false;
+    }
+    this.engage('route', false);
+    return this.sim.state.helmMode === 'route';
+  }
+
   private engage(mode: PilotMode, speak: boolean, level: PilotLevel = this.level ?? 'partial'): void {
     const sim = this.sim;
     this.station = false;
@@ -220,7 +236,7 @@ export class Pilot {
       // Close astern of the boat she follows: hold that boat's course until the gap opens, or the helm is taken for something else.
       const d = follow ? Math.hypot(follow.x - s.x, follow.y - s.y) : Infinity;
       if (!follow || s.helmMode !== 'heading') this.station = false;
-      else if (d > OFF_STATION || follow.sog < 0.5 || !this.canLie(follow.cog)) {
+      else if (d > OFF_STATION || this.ahead(follow) > OVERRUN || follow.sog < 0.5 || !this.canLie(follow.cog)) {
         this.station = false;
         this.sim.setRoute(follow);
       } else if (Math.abs(Math.atan2(Math.sin(follow.cog - s.helmTarget), Math.cos(follow.cog - s.helmTarget))) > 0.09) this.sim.setHelm('heading', follow.cog);
@@ -236,7 +252,7 @@ export class Pilot {
       if (follow.sog < 0.5 && d < ARRIVED) {
         this.sim.setHelm('heading');
         this.hooks.alarm(`Up with ${follow.name}. Pilot holding ${deg3(s.heading)}°`);
-      } else if (follow.sog >= 0.5 && d < ON_STATION && this.canLie(follow.cog)) {
+      } else if (follow.sog >= 0.5 && d < ON_STATION && this.ahead(follow) < 0 && this.canLie(follow.cog)) {
         this.station = true;
         this.sim.setHelm('heading', follow.cog);
       } else if (Math.hypot(follow.x - s.routeX, follow.y - s.routeY) > FOLLOW_SLACK) this.sim.setRoute(follow);
@@ -249,6 +265,12 @@ export class Pilot {
         this.sim.setRoute(next, this.passage.legOrigin);
       }
     }
+  }
+
+  /** How far she is ahead of the point she follows, along the followed boat's course. Negative astern of it. */
+  private ahead(f: FollowTarget): number {
+    const s = this.sim.state;
+    return (s.x - f.x) * Math.sin(f.cog) + (s.y - f.y) * Math.cos(f.cog);
   }
 
   /** Whether she can sail a course: a boat with sails cannot hold one closer than about 45° to the wind. */

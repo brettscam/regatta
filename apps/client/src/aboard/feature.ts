@@ -50,8 +50,11 @@ export interface AboardContext {
   sharing(): boolean;
   /** The other people's boats here now. */
   company(): RemoteBoat[];
-  /** Set the pilot to hold the route when it is next engaged, unless it is steering already. For following a boat (`company.ts`). */
-  routePilot(): void;
+  /**
+   * A boat has been picked to follow (`company.ts`): if the pilot is steering, it steers for her from now; if not, it
+   * is set to when next engaged. True when it is steering for her now.
+   */
+  routePilot(): boolean;
   /** The race this boat is in, if any, and its marks. */
   race?: Race;
   /** Every race course on this water. */

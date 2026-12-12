@@ -316,7 +316,7 @@ export class Session {
       alarm: (text) => this.alarm(text),
       sharing: () => this.sharing,
       company: () => this.fleet.boats,
-      routePilot: () => { if (!this.pilot.engaged) this.pilot.mode = 'route'; },
+      routePilot: () => this.pilot.followNow(),
       race: this.race,
       races: opts.races,
       seasonNow: () => world.seasonTime(this.sim.state.t),
@@ -336,7 +336,8 @@ export class Session {
     this.residents = this.features.find((f): f is Residents => f.id === 'residents') ?? null;
     this.powerboat = this.features.find((f): f is Powerboat => f.id === 'powerboat') ?? null;
     this.company = this.features.find((f): f is Company => f.id === 'company') ?? null;
-    if (opts.beside && !opts.resume) this.company?.lead();
+    // A lesson has the helm to itself: nobody is followed during one.
+    if (opts.beside && !opts.resume && !opts.tutorial) this.company?.lead();
   }
 
   /**

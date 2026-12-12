@@ -335,9 +335,9 @@ export class Guide implements Feature {
     if (after) this.lay(this.lines[1], next.x, -next.y, after.x, -after.y, 4);
 
     // Her name and how far, beside the column of light. Before the gun: the start, and early or late.
-    // A boat followed has her own name over her: the guide's label sits higher, and gives way close to.
-    if (chase && d < 250) return;
-    this.pos.set(next.x, chase ? 30 : 9, -next.y).project(drone.camera);
+    // A boat followed has her own name over her already, and the readout says how far she is.
+    if (chase) return;
+    this.pos.set(next.x, 9, -next.y).project(drone.camera);
     if (this.pos.z < 1 && Math.abs(this.pos.x) < 1.05 && Math.abs(this.pos.y) < 1.05) {
       const range = shortRange(Math.max(0, d - stop));
       const last = ringed && race!.started && race!.leg === race!.call!.marks.length - 1;

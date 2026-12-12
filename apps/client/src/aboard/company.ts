@@ -1,5 +1,5 @@
 import { HUMAN, humanName } from '../company/human';
-import { FOLLOW_ASTERN, IN_SIGHT, arrivalLine, companyLine, distanceText, followPoint, nearest, nextToFollow, rangeTo, whereShort } from '../company/sighting';
+import { FOLLOW_ASTERN, IN_SIGHT, arrivalLine, companyLine, distanceText, followFrom, nearest, nextToFollow, rangeTo, whereShort } from '../company/sighting';
 import type { RemoteBoat } from '../net/fleet';
 import { onWeb } from '../net/platform';
 import type { AboardContext, Feature } from './feature';
@@ -34,6 +34,8 @@ export class Company implements Feature {
   private following: string | null = null;
   /** True for a boat started beside the fleet, until she has someone to follow or chooses for herself. */
   private leading = false;
+  /** True once she has been given a boat to follow without asking: the greeting then says so. */
+  private led = false;
 
   constructor(private readonly ctx: AboardContext) {}
 
@@ -61,7 +63,7 @@ export class Company implements Feature {
   pilotTarget(): { name: string; x: number; y: number; cog: number; sog: number } | null {
     const b = this.racing() ? null : this.boat();
     if (!b) return null;
-    const p = followPoint(b);
+    const p = followFrom(this.ctx.sim.state, b);
     return { name: nameOf(b), x: p.x, y: p.y, cog: b.sog > 0.5 ? b.cog : b.heading, sog: b.sog };
   }
 
@@ -85,10 +87,10 @@ export class Company implements Feature {
       ctx.say('Following nobody. Shift+G follows the nearest boat again', 4);
       return true;
     }
-    ctx.routePilot();
+    const steering = ctx.routePilot();
     // Show the way even if the guide had been turned off.
     ctx.feature<Feature & { show(): void }>('guide')?.show();
-    ctx.say(`Following ${nameOf(b)}, ${whereShort(rangeTo(ctx.sim.state, b))}: the line on the water leads to her. P and the pilot steers to keep ${FOLLOW_ASTERN} m astern of her. Shift+G for the next boat`, 9);
+    ctx.say(`Following ${nameOf(b)}, ${whereShort(rangeTo(ctx.sim.state, b))}: the line on the water leads to her. ${steering ? `The pilot is steering to keep ${FOLLOW_ASTERN} m astern of her` : `P and the pilot steers to keep ${FOLLOW_ASTERN} m astern of her`}. Shift+G for the next boat`, 9);
     return true;
   }
 
@@ -123,7 +125,7 @@ export class Company implements Feature {
       const near = nearest(me, boats);
       if (near) {
         const line = companyLine(boats.map(nameOf), { name: nameOf(near.boat), range: near.range });
-        ctx.say(`${HUMAN.icon} ${line}. ${this.leading ? 'The line on the water leads to her; ' : 'Shift+G leads you to her; '}${onWeb() ? 'hold V to talk' : 'Enter to hail'}`, 10);
+        ctx.say(`${HUMAN.icon} ${line}. ${this.led ? `The pilot is following ${nameOf(near.boat)}: take the wheel (A, D) whenever you like. Shift+G changes who; ` : 'Shift+G leads you to her; '}${onWeb() ? 'hold V to talk' : 'Enter to hail'}`, 10);
       }
     }
 
@@ -131,6 +133,8 @@ export class Company implements Feature {
     if (this.leading && this.following === null && boats.length && !this.racing()) {
       this.following = nextToFollow(me, boats, null);
       this.leading = false;
+      // The pilot, which has had the helm since she cast off, steers for her. A hand on the wheel takes it back.
+      this.led = ctx.routePilot();
     }
     // The boat followed has gone.
     if (this.following !== null && !this.boat()) {

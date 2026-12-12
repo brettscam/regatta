@@ -262,7 +262,7 @@ export class JoinFlow {
         <b>${HUMAN.icon} Join the fleet</b><span class="sub">Beside ${esc(listNames(here.names, 3, here.boats) || (here.boats === 1 ? 'the boat that is out' : `the ${here.boats} boats that are out`))}</span>
         <span class="say">Start a few hundred metres astern of the ${here.boats === 1 ? 'boat' : 'boats'} already out, sailing the same way, with a line on the water leading to ${here.boats === 1 ? 'her' : 'them'}. You join their time of day and their wind.</span>
         <span class="now">If there is no clear water beside them, you start from ${esc(fallback.name)}</span></button>` : '';
-    const cards = fleet + this.water.spots.map((s) => {
+    const cards = this.water.spots.map((s) => {
       const wind = w.wind(s.x, s.y, 0);
       const c = w.current(s.x, s.y, 0);
       const drift = Math.hypot(c.x, c.y) / KT;
@@ -292,6 +292,7 @@ export class JoinFlow {
     return `${race}<h2>Where do you want to sail?</h2>
       ${waters}
       ${sources}
+      ${fleet ? `<div class="cards">${fleet}</div>` : ''}
       <div class="when" role="group" aria-label="Time to cast off">${when}</div>
       <p class="soon">${esc(picked?.say ?? '')}. The wind and tide then follow the real day.</p>
       <div class="when weather" role="group" aria-label="How hard it blows"><span class="k">Wind</span>${weather}</div>
